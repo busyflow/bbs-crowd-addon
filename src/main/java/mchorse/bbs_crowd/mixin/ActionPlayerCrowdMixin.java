@@ -41,25 +41,42 @@ public class ActionPlayerCrowdMixin {
     private final CrowdReconciler bbs_crowd$crowds = new CrowdReconciler();
 
     @Unique
+    private final Runnable bbs_crowd$reconcileCallback = this::bbs_crowd$reconcileNow;
+
+    @Unique
     private void bbs_crowd$reconcileNow() {
         if (this.film == null || this.world == null) {
             return;
         }
 
+        if (!mchorse.bbs_crowd.CrowdActorContext.reconcileCallbacks.contains(this.bbs_crowd$reconcileCallback)) {
+            mchorse.bbs_crowd.CrowdActorContext.reconcileCallbacks.add(this.bbs_crowd$reconcileCallback);
+        }
         mchorse.bbs_crowd.CrowdActorContext.currentActors = this.actors;
         mchorse.bbs_crowd.CrowdActorContext.currentRecordingPlayer = this.serverPlayer;
         this.bbs_crowd$crowds.reconcile(this.world, this.film, this.tick);
         CrowdKeyframeRuntime.apply(this.world, this.film, this.tick, this.actors);
     }
 
+    @Unique
+    private boolean bbs_crowd$inTickOrGoTo;
+
     @Inject(method = "tick", at = @At("HEAD"))
     private void bbs_crowd$onTick(CallbackInfoReturnable<Boolean> cir) {
+        this.bbs_crowd$inTickOrGoTo = true;
         this.bbs_crowd$reconcileNow();
+    }
+
+    @Inject(method = "tick", at = @At("RETURN"))
+    private void bbs_crowd$onTickEnd(CallbackInfoReturnable<Boolean> cir) {
+        this.bbs_crowd$inTickOrGoTo = false;
     }
 
     @Inject(method = "applyAction", at = @At("HEAD"))
     private void bbs_crowd$applyCrowds(CallbackInfo ci) {
-        this.bbs_crowd$reconcileNow();
+        if (!this.bbs_crowd$inTickOrGoTo) {
+            this.bbs_crowd$reconcileNow();
+        }
     }
 
     @Inject(method = "updateReplayEntities", at = @At("RETURN"))
@@ -80,8 +97,14 @@ public class ActionPlayerCrowdMixin {
         }
     }
 
+    @Inject(method = "goTo(II)V", at = @At("HEAD"))
+    private void bbs_crowd$onGoToHead(int from, int tick, CallbackInfo ci) {
+        this.bbs_crowd$inTickOrGoTo = true;
+    }
+
     @Inject(method = "goTo(II)V", at = @At("RETURN"))
     private void bbs_crowd$onGoTo(int from, int tick, CallbackInfo ci) {
+        this.bbs_crowd$inTickOrGoTo = false;
         this.bbs_crowd$reconcileNow();
     }
 
@@ -108,6 +131,7 @@ public class ActionPlayerCrowdMixin {
 
     @Inject(method = "stop", at = @At("HEAD"))
     private void bbs_crowd$onStop(CallbackInfo ci) {
+        mchorse.bbs_crowd.CrowdActorContext.reconcileCallbacks.remove(this.bbs_crowd$reconcileCallback);
         if (this.world != null && this.film != null) {
             CrowdUtils.removeAllForFilm(this.world, this.film);
             this.bbs_crowd$crowds.forget();

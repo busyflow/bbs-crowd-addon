@@ -26,6 +26,7 @@ public abstract class PanelVideoExportSessionCrowdMixin extends VideoExportSessi
     private void bbs_crowd$onStart(int duration, int textureId, int width, int height, CallbackInfoReturnable<Boolean> cir) {
         if (this.editor != null && this.editor.getData() != null && CrowdSettings.isCrowdExportFull()) {
             Film film = this.editor.getData();
+            mchorse.bbs_crowd.network.CrowdClientNetwork.sendExportState(true);
             mchorse.bbs_mod.film.crowds.Crowds crowds = mchorse.bbs_crowd.access.FilmCrowdAccess.getCrowds(film);
             if (crowds != null && !crowds.getList().isEmpty()) {
                 this.bbs_crowd$preloadFilmId = film.getId();
@@ -46,6 +47,7 @@ public abstract class PanelVideoExportSessionCrowdMixin extends VideoExportSessi
 
     @Inject(method = "teardown", at = @At("HEAD"))
     private void bbs_crowd$onTeardown(boolean cancelled, CallbackInfo ci) {
+        mchorse.bbs_crowd.network.CrowdClientNetwork.sendExportState(false);
         if (this.bbs_crowd$preloadFilmId != null) {
             CrowdExportPreload.finish(this.bbs_crowd$preloadFilmId);
             this.bbs_crowd$preloadFilmId = null;

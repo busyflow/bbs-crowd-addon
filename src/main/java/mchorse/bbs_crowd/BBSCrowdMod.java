@@ -18,6 +18,7 @@ public class BBSCrowdMod implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        mchorse.bbs_crowd.network.CrowdServerNetwork.registerServerReceivers();
         CrowdKeyframeFactories.register();
 
         BBSMod.getForms().register(Link.bbs("crowd"), CrowdForm.class, null);

@@ -37,7 +37,7 @@ public interface EntityViewCrowdCollisionMixin
     @Inject(method = "getEntityCollisions", at = @At("HEAD"), cancellable = true)
     private void bbs$skipCrowdEntityCollisions(@Nullable Entity entity, Box box, CallbackInfoReturnable<List<VoxelShape>> info)
     {
-        if (entity != null && entity.getCommandTags().contains(CrowdUtils.INTERNAL_TAG))
+        if (CrowdUtils.isCrowdMember(entity))
         {
             info.setReturnValue(List.of());
         }

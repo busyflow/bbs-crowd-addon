@@ -4,6 +4,9 @@
   "compatibilityLevel": "JAVA_17",
   "client": [
     "LivingEntityCrowdClientBodyMixin",
+    "EntityRenderDispatcherCrowdMixin",
+    "ImmediateVertexConsumerCrowdMixin",
+    "LivingEntityRendererCrowdMixin",
     "ExtraFormSectionCrowdMixin",
     "UIReplaysEditorCrowdMixin",
     "UIFilmPanelCrowdMixin",

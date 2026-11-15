@@ -92,4 +92,68 @@ public class CrowdVisibilityAndMotionStabilityTest
         // With 1 keyframe, there are no segments (size < 2)
         assertFalse(channels.crowdWalk.getKeyframes().size() >= 2, "A walk route requires at least 2 waypoints");
     }
+
+    @Test
+    public void testCrowdSignatureCacheInvalidation()
+    {
+        mchorse.bbs_mod.film.crowds.Crowd crowd = new mchorse.bbs_mod.film.crowds.Crowd("crowd");
+
+        assertTrue(crowd.disableAi.get(), "disableAi should default to true for performance");
+
+        int sig1 = crowd.signature();
+        int sigNoCells1 = crowd.signatureWithoutCells();
+
+        // Repeated calls return the exact cached signature
+        assertEquals(sig1, crowd.signature());
+        assertEquals(sigNoCells1, crowd.signatureWithoutCells());
+
+        // Modifying a property invalidates the cached signature
+        crowd.count.set(250);
+        int sig2 = crowd.signature();
+        assertNotEquals(sig1, sig2, "Signature should update when count changes");
+
+        // Modifying painted cells invalidates signature() while keeping signatureWithoutCells() stable
+        int sigNoCells2 = crowd.signatureWithoutCells();
+        crowd.cells.get().put(mchorse.bbs_mod.actions.types.area.ValueAreaCells.key(10, 20), 64);
+        crowd.cells.markDirty();
+        assertEquals(sigNoCells2, crowd.signatureWithoutCells(), "signatureWithoutCells should not change when only cells change");
+        assertNotEquals(sig2, crowd.signature(), "signature should change when cells change");
+    }
+
+    @Test
+    public void testCrowdWalkStaggerTableInterpolation()
+    {
+        ReplayKeyframes keyframes = new ReplayKeyframes("keyframes");
+        ReplayCrowdChannels channels = ReplayCrowdChannels.attach(keyframes);
+
+        CrowdWalk w0 = new CrowdWalk();
+        w0.x = 0F;
+        w0.y = 64F;
+        w0.z = 0F;
+        w0.stagger = 0.5F;
+        w0.spread = 0.5F;
+
+        CrowdWalk w1 = new CrowdWalk();
+        w1.x = 20F;
+        w1.y = 64F;
+        w1.z = 10F;
+        w1.stagger = 0.5F;
+        w1.spread = 0.5F;
+
+        channels.crowdWalk.insert(0, w0);
+        channels.crowdWalk.insert(40, w1);
+
+        CrowdWalkEvaluator.Frame frame = CrowdWalkEvaluator.frame(channels.crowdWalk, 20F);
+        assertNotNull(frame);
+        assertTrue(frame.moving());
+
+        double[] pos0 = new double[3];
+        double[] pos1 = new double[3];
+        CrowdWalkEvaluator.memberPosition(frame, 0, 0D, 64D, 0D, 0D, 64D, 0D, pos0);
+        CrowdWalkEvaluator.memberPosition(frame, 1, 2D, 64D, 0D, 0D, 64D, 0D, pos1);
+
+        assertTrue(Double.isFinite(pos0[0]) && Double.isFinite(pos0[1]) && Double.isFinite(pos0[2]));
+        assertTrue(Double.isFinite(pos1[0]) && Double.isFinite(pos1[1]) && Double.isFinite(pos1[2]));
+        assertNotNull(CrowdWalkEvaluator.memberFacing(frame, 0));
+    }
 }

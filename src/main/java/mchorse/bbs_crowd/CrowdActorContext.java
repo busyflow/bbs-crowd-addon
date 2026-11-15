@@ -8,4 +8,15 @@ import java.util.Map;
 public class CrowdActorContext {
     public static Map<String, LivingEntity> currentActors;
     public static ServerPlayerEntity currentRecordingPlayer;
+    public static final java.util.List<Runnable> reconcileCallbacks = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    public static void reconcileAllActive() {
+        for (Runnable callback : reconcileCallbacks) {
+            try {
+                callback.run();
+            } catch (Exception ignored) {
+            }
+        }
+    }
 }
+

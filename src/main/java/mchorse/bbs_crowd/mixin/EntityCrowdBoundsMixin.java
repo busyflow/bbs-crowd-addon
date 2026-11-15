@@ -33,7 +33,7 @@ public class EntityCrowdBoundsMixin
     {
         Entity self = (Entity) (Object) this;
 
-        if (movement == null || !(self.getWorld() instanceof ServerWorld world) || !self.getCommandTags().contains(CrowdUtils.INTERNAL_TAG))
+        if (movement == null || !CrowdUtils.isCrowdMember(self) || !(self.getWorld() instanceof ServerWorld world))
         {
             return movement;
         }
@@ -74,11 +74,23 @@ public class EntityCrowdBoundsMixin
         int maxX = ((int) Math.floor(box.maxX)) >> 4;
         int minZ = ((int) Math.floor(box.minZ)) >> 4;
         int maxZ = ((int) Math.floor(box.maxZ)) >> 4;
+        int selfCx = self.getBlockX() >> 4;
+        int selfCz = self.getBlockZ() >> 4;
+
+        if (minX == selfCx && maxX == selfCx && minZ == selfCz && maxZ == selfCz)
+        {
+            return movement;
+        }
 
         for (int cx = minX; cx <= maxX; cx++)
         {
             for (int cz = minZ; cz <= maxZ; cz++)
             {
+                if (cx == selfCx && cz == selfCz)
+                {
+                    continue;
+                }
+
                 /* Asking whether the chunk is loaded is not the same as asking whether reading
                  * a block in it is free. A chunk part-way through generation counts as loaded,
                  * but reading a block from it makes the server finish generating it first, and
@@ -106,7 +118,16 @@ public class EntityCrowdBoundsMixin
     @Inject(method = "shouldSave", at = @At("HEAD"), cancellable = true)
     private void bbs$doNotSaveCrowd(CallbackInfoReturnable<Boolean> info)
     {
-        if (((Entity) (Object) this).getCommandTags().contains(CrowdUtils.INTERNAL_TAG))
+        if (CrowdUtils.isCrowdMember((Entity) (Object) this))
+        {
+            info.setReturnValue(false);
+        }
+    }
+
+    @Inject(method = "isInsideWall", at = @At("HEAD"), cancellable = true)
+    private void bbs$skipCrowdSuffocationCheck(CallbackInfoReturnable<Boolean> info)
+    {
+        if (CrowdUtils.isCrowdMember((Entity) (Object) this))
         {
             info.setReturnValue(false);
         }
@@ -117,4 +138,5 @@ public class EntityCrowdBoundsMixin
         return !Double.isNaN(value) && !Double.isInfinite(value);
     }
 }
+
 

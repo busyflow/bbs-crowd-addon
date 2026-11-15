@@ -35,4 +35,54 @@ public interface CrowdDrivenEntity
     int bbs$getCrowdIndex();
 
     void bbs$setCrowdIndex(int index);
+
+    /** O(1) crowd membership flag so hot mixins avoid command tag Set hashing. */
+    default boolean bbs$isCrowdMember()
+    {
+        return false;
+    }
+
+    default void bbs$setCrowdMember(boolean member)
+    {}
+
+    default String bbs$getCrowdRunTag()
+    {
+        return null;
+    }
+
+    default void bbs$setCrowdRunTag(String runTag)
+    {}
+
+    default String bbs$getCrowdTag()
+    {
+        return null;
+    }
+
+    default void bbs$setCrowdTag(String crowdTag)
+    {}
+
+    default boolean bbs$isCrowdMoving()
+    {
+        return false;
+    }
+
+    default void bbs$setCrowdMoving(boolean moving)
+    {}
+
+    default boolean bbs$hasCrowdWalkHeading()
+    {
+        return false;
+    }
+
+    default float bbs$getCrowdWalkHeading()
+    {
+        return 0F;
+    }
+
+    default void bbs$setCrowdWalkHeading(float heading)
+    {}
+
+    default void bbs$clearCrowdWalkHeading()
+    {}
 }
+

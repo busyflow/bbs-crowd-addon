@@ -32,21 +32,20 @@ public class UICrowdJumpKeyframeFactory extends UIKeyframeFactory<CrowdJump>
 
         this.amount = new UITrackpad((value) -> this.edit((jump) -> jump.amount = value.floatValue()));
         this.amount.limit(0D, 1D).increment(0.05D).values(0.05D, 0.01D, 0.2D);
-        this.amount.tooltip(IKey.constant("Share of the crowd that participates in jumps (0.0 = none, 1.0 = everyone)."));
+        this.amount.tooltip(IKey.constant("Share of the crowd participating in jumps (0.0 = none, 1.0 = entire crowd)."));
 
         this.rate = new UITrackpad((value) -> this.edit((jump) -> jump.rate = value.floatValue()));
         this.rate.limit(0D, 1D).increment(0.05D).values(0.05D, 0.01D, 0.2D);
-        this.rate.tooltip(IKey.constant("Jump frequency: 0.0 is one jump per member; 1.0 jumps immediately upon landing."));
+        this.rate.tooltip(IKey.constant("Jump rate: 0.0 = single jump at keyframe, 0.1 to 1.0 = repeated jump frequency."));
 
-        this.random = new UIToggle(IKey.constant("Organic Variation"), (b) -> this.edit((jump) -> jump.random = b.getValue()));
-        this.random.tooltip(IKey.constant("Vary jump height and duration across members so arcs appear natural rather than synchronized."));
+        this.random = new UIToggle(IKey.constant("Variation"), (b) -> this.edit((jump) -> jump.random = b.getValue()));
+        this.random.tooltip(IKey.constant("Staggers timings and heights across members for an organic look. When off, members jump in unison."));
 
         UIElement content = UI.column(
             UIConstants.MARGIN,
-            UI.label(IKey.constant("Crowd Jump Dynamics")),
-            UI.label(IKey.constant("Configures jumping participation and jump frequencies from this keyframe.")),
-            UI.labelRow(IKey.constant("Jumping Share"), this.amount).marginTop(UIConstants.SECTION_GAP),
-            UI.labelRow(IKey.constant("Jump Frequency"), this.rate),
+            UI.label(IKey.constant("Crowd Jump")),
+            UI.labelRow(IKey.constant("Share"), this.amount).marginTop(UIConstants.SECTION_GAP),
+            UI.labelRow(IKey.constant("Rate"), this.rate),
             this.random.marginTop(UIConstants.SECTION_GAP)
         );
 

@@ -90,51 +90,65 @@ public final class CrowdJumpEvaluator
     public record Frame(int replayHash, float tick, float anchor, float amount, float rate,
                         boolean random)
     {
+        public boolean participates(int memberIndex)
+        {
+            if (this.amount <= 0F)
+            {
+                return false;
+            }
+
+            if (this.amount >= 1F)
+            {
+                return true;
+            }
+
+            return randomFor(this.replayHash, memberIndex, CHOICE_SALT) < this.amount;
+        }
+
         /**
          * How hard this member pushes off, as a multiple of a normal jump.
-         *
-         * <p>Applied to the velocity rather than to a height, so the member still lands on
-         * whatever the floor turns out to be.</p>
          */
         public double power(int memberIndex)
         {
             return this.random
-                ? 0.85D + randomFor(this.replayHash, memberIndex, POWER_SALT) * 0.3D
+                ? 0.88D + randomFor(this.replayHash, memberIndex, POWER_SALT) * 0.24D
                 : 1D;
         }
 
         /**
          * How far off the ground this member is, for a crowd whose position a route already owns.
-         *
-         * <p>A real jump cannot survive a route that writes the position every tick, so where
-         * both are keyframed the jump is a height added to the route's own ground rather than a
-         * push. Worked out from the tick alone: nothing is remembered and nothing is read back
-         * off the member, so it cannot accumulate however long the shot runs.</p>
          */
         public double walkingHeight(int memberIndex)
         {
-            if (randomFor(this.replayHash, memberIndex, CHOICE_SALT) >= this.amount)
+            if (!this.participates(memberIndex))
             {
                 return 0D;
             }
 
-            double duration = WALKING_DURATION * (this.random
-                ? 0.8D + randomFor(this.replayHash, memberIndex, POWER_SALT) * 0.5D
-                : 1D);
-            double scale = this.random ? 0.7D + randomFor(this.replayHash, memberIndex, POWER_SALT) * 0.6D : 1D;
-            double phase = randomFor(this.replayHash, memberIndex, ROLL_SALT) * duration;
-            double since = this.tick - this.anchor + phase;
+            float since = this.tick - this.anchor;
+
+            if (since < 0F)
+            {
+                return 0D;
+            }
+
+            double duration = WALKING_DURATION;
+            double scale = this.random ? 0.8D + randomFor(this.replayHash, memberIndex, POWER_SALT) * 0.4D : 1D;
+
             double elapsed;
 
             if (this.rate <= 0F)
             {
-                elapsed = since - phase * 2D;
+                int stagger = this.random ? Math.floorMod(memberIndex * 7, 5) : 0;
+
+                elapsed = since - stagger;
             }
             else
             {
-                double gap = WALKING_MAX_GAP * (1D - this.rate) / this.rate;
+                int period = Math.max(14, Math.round(14F + (1.0F - Math.min(1.0F, this.rate)) * 60F));
+                int stagger = this.random ? Math.floorMod(memberIndex * 17, period) : 0;
 
-                elapsed = Math.floorMod((long) Math.floor(since), (long) Math.max(1D, duration + gap));
+                elapsed = Math.floorMod((long) Math.floor(since) + stagger, period);
             }
 
             if (elapsed < 0D || elapsed >= duration)
@@ -150,29 +164,30 @@ public final class CrowdJumpEvaluator
         /** Whether this member should leave the ground on this tick. */
         public boolean jumps(int memberIndex)
         {
-            /* Who jumps is a fixed draw against the share wanted, not a roll per tick. The same
-             * members jump throughout, and raising the share adds to them rather than picking a
-             * different crowd. */
-            if (randomFor(this.replayHash, memberIndex, CHOICE_SALT) >= this.amount)
+            if (!this.participates(memberIndex))
+            {
+                return false;
+            }
+
+            float since = this.tick - this.anchor;
+
+            if (since < 0F)
             {
                 return false;
             }
 
             if (this.rate <= 0F)
             {
-                /* One jump each, spread over a few ticks so the crowd does not leave the ground
-                 * in perfect unison. */
-                double spread = 1D + randomFor(this.replayHash, memberIndex, ROLL_SALT) * 5D;
+                int stagger = this.random ? Math.floorMod(memberIndex * 7, 5) : 0;
 
-                return (int) this.tick == (int) (this.anchor + spread);
+                return (int) since == stagger;
             }
 
-            /* Otherwise a chance each tick they are stood on the ground. Cubed so the low end is
-             * an occasional hop rather than a near-constant one, while 1 stays exactly 1 - back
-             * up the tick after landing. */
-            double chance = this.rate * this.rate * this.rate;
+            int period = Math.max(14, Math.round(14F + (1.0F - Math.min(1.0F, this.rate)) * 60F));
+            int stagger = this.random ? Math.floorMod(memberIndex * 17, period) : 0;
+            long cycle = Math.floorMod((long) Math.floor(since) + stagger, period);
 
-            return chance >= 1D || randomFor(this.replayHash, memberIndex, (int) this.tick) < chance;
+            return cycle == 0;
         }
     }
 

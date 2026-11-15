@@ -406,11 +406,24 @@ public class UICrowdSettings extends UIElement
             return;
         }
 
-        UIFormPalette.open(this, editing, this.crowd.actorForm.get(), (form) ->
+        UIContext context = this.getContext();
+        if (context == null)
         {
-            this.edit((crowd) -> crowd.actorForm.set(FormUtils.copy(form)));
-            this.actorForm.setForm(form);
-        });
+            return;
+        }
+
+        UICrowdFormOverlayPanel panel = new UICrowdFormOverlayPanel(
+            IKey.constant(editing ? "Edit Crowd 3D Model" : "Pick Crowd 3D Model"),
+            editing,
+            this.crowd.actorForm.get(),
+            (form) ->
+            {
+                this.edit((crowd) -> crowd.actorForm.set(FormUtils.copy(form)));
+                this.actorForm.setForm(form);
+            }
+        );
+
+        UIOverlay.addOverlay(context, panel, 0.85F, 0.85F);
     }
 
     private void openTextureFolderPicker()

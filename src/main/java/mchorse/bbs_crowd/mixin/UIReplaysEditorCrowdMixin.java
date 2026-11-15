@@ -81,6 +81,21 @@ public class UIReplaysEditorCrowdMixin {
     }
 
     @Unique
+    private static mchorse.bbs_mod.l10n.keys.IKey bbs_crowd$channelLabel(String key) {
+        return switch (key) {
+            case "crowd_paint" -> mchorse.bbs_mod.l10n.keys.IKey.constant("Painted Formation");
+            case "crowd_motion_path" -> mchorse.bbs_mod.l10n.keys.IKey.constant("Walk / Motion Path");
+            case "crowd_behavior" -> mchorse.bbs_mod.l10n.keys.IKey.constant("Action (Idle/Chop/Pray)");
+            case "crowd_look_target" -> mchorse.bbs_mod.l10n.keys.IKey.constant("Look Target");
+            case "crowd_jump" -> mchorse.bbs_mod.l10n.keys.IKey.constant("Jump / Cheer");
+            case "crowd_color" -> mchorse.bbs_mod.l10n.keys.IKey.constant("Tint Color");
+            case "crowd_texture" -> mchorse.bbs_mod.l10n.keys.IKey.constant("Texture Randomizer");
+            case "crowd_visible" -> mchorse.bbs_mod.l10n.keys.IKey.constant("Crowd Visibility");
+            default -> mchorse.bbs_mod.l10n.keys.IKey.constant(key);
+        };
+    }
+
+    @Unique
     private void bbs_crowd$collectCrowdSheets(List<UIKeyframeSheet> sheets) {
         for (String key : ReplayCrowdChannels.CROWD_CHANNELS) {
             BaseValue value = this.replay.keyframes.get(key);
@@ -88,7 +103,7 @@ public class UIReplaysEditorCrowdMixin {
                 continue;
             }
 
-            UIKeyframeSheet sheet = new UIKeyframeSheet(TrackStyle.color(key), channel, null).icon(TrackStyle.icon(key));
+            UIKeyframeSheet sheet = new UIKeyframeSheet(key, bbs_crowd$channelLabel(key), TrackStyle.color(key), channel, null).icon(TrackStyle.icon(key));
 
             if ("crowd_motion_path".equals(key)) {
                 sheet.seed(() -> {

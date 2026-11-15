@@ -9,6 +9,7 @@ import mchorse.bbs_mod.forms.forms.CrowdForm;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.network.ClientNetwork;
 import mchorse.bbs_mod.ui.film.UIFilmPanel;
+import mchorse.bbs_mod.ui.film.crowds.CrowdSelection;
 import mchorse.bbs_mod.ui.film.crowds.UICrowdSettings;
 import mchorse.bbs_mod.ui.film.replays.UIReplayPropertiesPanel;
 import mchorse.bbs_mod.ui.framework.elements.UIElement;
@@ -73,9 +74,11 @@ public class UIReplayPropertiesPanelCrowdMixin {
 
             this.bbs_crowd$crowdSettings.setCrowd(crowd);
             this.bbs_crowd$crowdSection.setVisible(crowd != null);
+            CrowdSelection.set(crowd);
         } else {
             this.bbs_crowd$crowdSettings.setCrowd(null);
             this.bbs_crowd$crowdSection.setVisible(false);
+            CrowdSelection.set(null);
         }
 
         if (this.properties != null) {

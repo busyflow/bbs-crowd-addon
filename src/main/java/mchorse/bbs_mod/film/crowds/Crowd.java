@@ -87,7 +87,7 @@ public class Crowd extends ValueGroup
      * navigator anyway, so vanilla AI contributes nothing but cost - and for villagers that
      * cost is the brain, comfortably the most expensive thing they do per tick. Turning it off
      * also stops them wandering off on their own errands, out of the loaded chunks. */
-    public final ValueBoolean disableAi = new ValueBoolean("disable_ai", false);
+    public final ValueBoolean disableAi = new ValueBoolean("disable_ai", true);
     public final ValueBoolean randomYaw = new ValueBoolean("random_yaw", true);
     public final ValueBoolean spawnOnBlock = new ValueBoolean("spawn_on_block", true);
     public final ValueBoolean skipUnsafe = new ValueBoolean("skip_unsafe", true);
@@ -101,6 +101,9 @@ public class Crowd extends ValueGroup
 
     /** Per-member armour: profiles a member rolls into, mixed independently per slot. */
     public final ValueCrowdArmor armor = new ValueCrowdArmor("armor");
+
+    private boolean signatureDirty = true;
+    private int cachedSignatureWithoutCells;
 
     public Crowd(String id)
     {
@@ -134,6 +137,22 @@ public class Crowd extends ValueGroup
         this.add(this.armor);
     }
 
+    @Override
+    public void postNotify(BaseValue value, int flag)
+    {
+        this.signatureDirty = true;
+
+        super.postNotify(value, flag);
+    }
+
+    @Override
+    public void fromData(mchorse.bbs_mod.data.types.BaseType data)
+    {
+        this.signatureDirty = true;
+
+        super.fromData(data);
+    }
+
     public Long2IntOpenHashMap getCells()
     {
         return this.cells.get();
@@ -146,17 +165,29 @@ public class Crowd extends ValueGroup
 
     public void paint(int x, int y, int z)
     {
-        BaseValue.edit(this.cells, (cells) -> cells.get().put(ValueAreaCells.key(x, z), y));
+        BaseValue.edit(this.cells, (cells) ->
+        {
+            cells.get().put(ValueAreaCells.key(x, z), y);
+            cells.markDirty();
+        });
     }
 
     public void erase(int x, int z)
     {
-        BaseValue.edit(this.cells, (cells) -> cells.get().remove(ValueAreaCells.key(x, z)));
+        BaseValue.edit(this.cells, (cells) ->
+        {
+            cells.get().remove(ValueAreaCells.key(x, z));
+            cells.markDirty();
+        });
     }
 
     public void clearCells()
     {
-        BaseValue.edit(this.cells, (cells) -> cells.get().clear());
+        BaseValue.edit(this.cells, (cells) ->
+        {
+            cells.get().clear();
+            cells.markDirty();
+        });
     }
 
     public void setCells(Long2IntOpenHashMap newCells)
@@ -169,6 +200,8 @@ public class Crowd extends ValueGroup
             {
                 cells.get().putAll(newCells);
             }
+
+            cells.markDirty();
         });
     }
 
@@ -199,26 +232,7 @@ public class Crowd extends ValueGroup
      */
     public int signature()
     {
-        int hash = this.crowdTag.get().hashCode();
-
-        hash = hash * 31 + this.mobType.get().hashCode();
-        hash = hash * 31 + Boolean.hashCode(this.useActorForm.get());
-        hash = hash * 31 + (this.actorForm.get() == null ? 0 : this.actorForm.get().toData().toString().hashCode());
-        hash = hash * 31 + Boolean.hashCode(this.randomTextures.get());
-        hash = hash * 31 + (this.randomTextureFolder.get() == null ? 0 : this.randomTextureFolder.get().toString().hashCode());
-        hash = hash * 31 + this.count.get();
-        hash = hash * 31 + this.seed.get();
-        hash = hash * 31 + Float.hashCode(this.spacing.get());
-        hash = hash * 31 + this.formation.get();
-        hash = hash * 31 + Float.hashCode(this.holeRadius.get());
-        hash = hash * 31 + Boolean.hashCode(this.disableAi.get());
-        hash = hash * 31 + Boolean.hashCode(this.randomYaw.get());
-        hash = hash * 31 + Boolean.hashCode(this.spawnOnBlock.get());
-        hash = hash * 31 + Boolean.hashCode(this.skipUnsafe.get());
-        hash = hash * 31 + this.anchor.get();
-        hash = hash * 31 + this.getCells().hashCode();
-
-        return hash;
+        return this.signatureWithoutCells() * 31 + this.cells.getCellsHash();
     }
 
     /**
@@ -227,6 +241,11 @@ public class Crowd extends ValueGroup
      */
     public int signatureWithoutCells()
     {
+        if (!this.signatureDirty)
+        {
+            return this.cachedSignatureWithoutCells;
+        }
+
         int hash = this.crowdTag.get().hashCode();
 
         hash = hash * 31 + this.mobType.get().hashCode();
@@ -245,6 +264,10 @@ public class Crowd extends ValueGroup
         hash = hash * 31 + Boolean.hashCode(this.skipUnsafe.get());
         hash = hash * 31 + this.anchor.get();
 
+        this.cachedSignatureWithoutCells = hash;
+        this.signatureDirty = false;
+
         return hash;
     }
 }
+

@@ -20,6 +20,7 @@ public class WorldVideoExportSessionCrowdMixin {
     @Inject(method = "start", at = @At("HEAD"))
     private void bbs_crowd$onStart(String filmId, Film film, CallbackInfoReturnable<Boolean> cir) {
         if (filmId != null && film != null && mchorse.bbs_crowd.CrowdSettings.isCrowdExportFull()) {
+            mchorse.bbs_crowd.network.CrowdClientNetwork.sendExportState(true);
             mchorse.bbs_mod.film.crowds.Crowds crowds = mchorse.bbs_crowd.access.FilmCrowdAccess.getCrowds(film);
             if (crowds != null && !crowds.getList().isEmpty()) {
                 CrowdExportPreload.begin(filmId);
@@ -38,6 +39,7 @@ public class WorldVideoExportSessionCrowdMixin {
 
     @Inject(method = "teardown", at = @At("HEAD"))
     private void bbs_crowd$onTeardown(boolean cancelled, CallbackInfo ci) {
+        mchorse.bbs_crowd.network.CrowdClientNetwork.sendExportState(false);
         if (this.filmId != null) {
             CrowdExportPreload.finish(this.filmId);
         }

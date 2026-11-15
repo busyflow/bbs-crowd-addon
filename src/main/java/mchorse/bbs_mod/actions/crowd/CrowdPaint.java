@@ -15,6 +15,9 @@ import net.minecraft.util.math.MathHelper;
 public class CrowdPaint
 {
     private final Long2IntOpenHashMap cells = new Long2IntOpenHashMap();
+    private boolean hashDirty = true;
+    private int cachedCellsHash;
+    private int cachedCellsSize = -1;
 
     public float stagger = 0.2F;
     public float spread = 0.15F;
@@ -40,11 +43,24 @@ public class CrowdPaint
     public void setCells(Long2IntOpenHashMap source)
     {
         this.cells.clear();
+        this.hashDirty = true;
 
         if (source != null)
         {
             this.cells.putAll(source);
         }
+    }
+
+    public int cellsHash()
+    {
+        if (this.hashDirty || this.cells.size() != this.cachedCellsSize)
+        {
+            this.cachedCellsHash = this.cells.hashCode();
+            this.cachedCellsSize = this.cells.size();
+            this.hashDirty = false;
+        }
+
+        return this.cachedCellsHash;
     }
 
     public boolean isEmpty()

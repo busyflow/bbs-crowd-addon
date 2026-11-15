@@ -20,4 +20,12 @@ public class CrowdClientNetwork {
             client.execute(() -> CrowdExportPreload.serverFinished(filmId));
         });
     }
+
+    public static void sendExportState(boolean isExporting) {
+        if (ClientPlayNetworking.canSend(CrowdServerNetwork.SERVER_CROWD_EXPORT_STATE)) {
+            net.minecraft.network.PacketByteBuf buf = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
+            buf.writeBoolean(isExporting);
+            ClientPlayNetworking.send(CrowdServerNetwork.SERVER_CROWD_EXPORT_STATE, buf);
+        }
+    }
 }

@@ -16,8 +16,9 @@ import java.util.List;
 
 public class ReplayCrowdChannels {
     public static final List<String> CROWD_CHANNELS = Arrays.asList(
-        "crowd_visible", "crowd_behavior", "crowd_look_target", "crowd_jump",
-        "crowd_motion_path", "crowd_paint", "crowd_texture", "crowd_color"
+        "crowd_paint", "crowd_motion_path", "crowd_behavior",
+        "crowd_look_target", "crowd_jump", "crowd_color",
+        "crowd_texture", "crowd_visible"
     );
 
     public final KeyframeChannel<String> crowdLookTarget = new KeyframeChannel<>("crowd_look_target", CrowdKeyframeFactories.CROWD_LOOK_TARGET);

@@ -11,11 +11,26 @@ import net.minecraft.util.Identifier;
 public class CrowdServerNetwork {
     public static final Identifier CLIENT_CROWD_MEMBERS = new Identifier("bbs_crowd", "c1");
     public static final Identifier CLIENT_CROWD_PRELOAD_READY = new Identifier("bbs_crowd", "c2");
+    public static final Identifier SERVER_CROWD_EXPORT_STATE = new Identifier("bbs_crowd", "s1");
+
+    public static void registerServerReceivers() {
+        ServerPlayNetworking.registerGlobalReceiver(SERVER_CROWD_EXPORT_STATE, (server, player, handler, buf, responseSender) -> {
+            boolean isExporting = buf.readBoolean();
+            server.execute(() -> {
+                mchorse.bbs_mod.film.FilmExportState.set(player.getUuid(), isExporting);
+                if (!isExporting) {
+                    mchorse.bbs_crowd.CrowdActorContext.reconcileAllActive();
+                }
+            });
+        });
+    }
 
     public static void sendCrowdMembers(ServerWorld world, IntList ids) {
         if (world == null || ids == null) {
             return;
         }
+
+        mchorse.bbs_mod.actions.types.crowd.CrowdClientMembers.add(ids);
 
         for (ServerPlayerEntity player : world.getPlayers()) {
             PacketByteBuf buf = PacketByteBufs.create();

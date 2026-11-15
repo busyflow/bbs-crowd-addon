@@ -49,7 +49,8 @@ public class CrowdJumpKeyframeFactory implements IKeyframeFactory<CrowdJump>
          * How often, and whether they vary, are choices about the look and hold until the next
          * keyframe says otherwise. */
         float amount = interpolation.interpolate(av.amount, bv.amount, x);
+        float rate = interpolation.interpolate(av.rate, bv.rate, x);
 
-        return new CrowdJump(amount, av.rate, av.random);
+        return new CrowdJump(amount, rate, av.random);
     }
 }

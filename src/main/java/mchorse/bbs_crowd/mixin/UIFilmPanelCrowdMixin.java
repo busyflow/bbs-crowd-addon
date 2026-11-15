@@ -108,58 +108,63 @@ public abstract class UIFilmPanelCrowdMixin {
         }
 
         RenderSystem.disableBlend();
-        RenderSystem.disableDepthTest();
+        RenderSystem.enableDepthTest();
     }
 
     @Unique
     private void bbs_crowd$renderArea(WorldRenderContext context) {
-        Crowd crowd = CrowdSelection.get();
-        if (crowd == null || crowd.getFormation() != CrowdFormation.PAINT) {
+        Long2IntOpenHashMap cells = AreaBrush.getTargetCells();
+        if (cells == null) {
+            Crowd crowd = CrowdSelection.get();
+            if (crowd != null && crowd.getFormation() == CrowdFormation.PAINT && (crowd.showOutline.get() || AreaBrush.isArmed())) {
+                cells = crowd.getCells();
+            }
+        }
+        BlockPos hovered = AreaBrush.getHovered();
+        boolean hasCells = cells != null && !cells.isEmpty();
+
+        if (!hasCells && hovered == null) {
             return;
         }
-
-        if (!crowd.showOutline.get() && !AreaBrush.isArmed()) {
-            return;
-        }
-
-        Long2IntOpenHashMap cells = crowd.getCells();
         Vec3d camera = context.camera().getPos();
         MatrixStack stack = context.matrixStack();
         BufferBuilder builder = Tessellator.getInstance().getBuffer();
 
         RenderSystem.disableDepthTest();
         RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
         RenderSystem.disableCull();
         RenderSystem.setShader(GameRenderer::getPositionColorProgram);
         builder.begin(VertexFormat.DrawMode.TRIANGLES, VertexFormats.POSITION_COLOR);
 
         float half = 0.08F;
 
-        for (Long2IntMap.Entry entry : cells.long2IntEntrySet()) {
-            long key = entry.getLongKey();
-            int x = ValueAreaCells.keyX(key);
-            int z = ValueAreaCells.keyZ(key);
-            float y = (float) (entry.getIntValue() + 1.02D - camera.y);
-            float x1 = (float) (x - camera.x);
-            float z1 = (float) (z - camera.z);
-            float x2 = x1 + 1F;
-            float z2 = z1 + 1F;
+        if (hasCells) {
+            for (Long2IntMap.Entry entry : cells.long2IntEntrySet()) {
+                long key = entry.getLongKey();
+                int x = ValueAreaCells.keyX(key);
+                int z = ValueAreaCells.keyZ(key);
+                float y = (float) (entry.getIntValue() + 1.02D - camera.y);
+                float x1 = (float) (x - camera.x);
+                float z1 = (float) (z - camera.z);
+                float x2 = x1 + 1F;
+                float z2 = z1 + 1F;
 
-            if (!cells.containsKey(ValueAreaCells.key(x - 1, z))) {
-                Draw.fillQuad(builder, stack, x1 - half, y, z1 - half, x1 + half, y, z1 - half, x1 + half, y, z2 + half, x1 - half, y, z2 + half, 1F, 0.7F, 0.15F, 1F);
-            }
-            if (!cells.containsKey(ValueAreaCells.key(x + 1, z))) {
-                Draw.fillQuad(builder, stack, x2 - half, y, z1 - half, x2 + half, y, z1 - half, x2 + half, y, z2 + half, x2 - half, y, z2 + half, 1F, 0.7F, 0.15F, 1F);
-            }
-            if (!cells.containsKey(ValueAreaCells.key(x, z - 1))) {
-                Draw.fillQuad(builder, stack, x1 - half, y, z1 - half, x2 + half, y, z1 - half, x2 + half, y, z1 + half, x1 - half, y, z1 + half, 1F, 0.7F, 0.15F, 1F);
-            }
-            if (!cells.containsKey(ValueAreaCells.key(x, z + 1))) {
-                Draw.fillQuad(builder, stack, x1 - half, y, z2 - half, x2 + half, y, z2 - half, x2 + half, y, z2 + half, x1 - half, y, z2 + half, 1F, 0.7F, 0.15F, 1F);
+                if (!cells.containsKey(ValueAreaCells.key(x - 1, z))) {
+                    Draw.fillQuad(builder, stack, x1 - half, y, z1 - half, x1 + half, y, z1 - half, x1 + half, y, z2 + half, x1 - half, y, z2 + half, 1F, 0.7F, 0.15F, 1F);
+                }
+                if (!cells.containsKey(ValueAreaCells.key(x + 1, z))) {
+                    Draw.fillQuad(builder, stack, x2 - half, y, z1 - half, x2 + half, y, z1 - half, x2 + half, y, z2 + half, x2 - half, y, z2 + half, 1F, 0.7F, 0.15F, 1F);
+                }
+                if (!cells.containsKey(ValueAreaCells.key(x, z - 1))) {
+                    Draw.fillQuad(builder, stack, x1 - half, y, z1 - half, x2 + half, y, z1 - half, x2 + half, y, z1 + half, x1 - half, y, z1 + half, 1F, 0.7F, 0.15F, 1F);
+                }
+                if (!cells.containsKey(ValueAreaCells.key(x, z + 1))) {
+                    Draw.fillQuad(builder, stack, x1 - half, y, z2 - half, x2 + half, y, z2 - half, x2 + half, y, z2 + half, x1 - half, y, z2 + half, 1F, 0.7F, 0.15F, 1F);
+                }
             }
         }
 
-        BlockPos hovered = AreaBrush.getHovered();
         if (hovered != null) {
             int radius = AreaBrush.getHoveredRadius();
             float y = (float) (hovered.getY() + 1.05D - camera.y);
@@ -184,7 +189,7 @@ public abstract class UIFilmPanelCrowdMixin {
 
         RenderSystem.enableCull();
         RenderSystem.disableBlend();
-        RenderSystem.disableDepthTest();
+        RenderSystem.enableDepthTest();
     }
 
     @Unique

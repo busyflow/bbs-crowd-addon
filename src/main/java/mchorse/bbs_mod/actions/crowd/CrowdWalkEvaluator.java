@@ -45,6 +45,8 @@ public final class CrowdWalkEvaluator
     private CrowdWalkEvaluator()
     {}
 
+    private static final int STAGGER_SAMPLES = 64;
+
     public static Frame frame(Replay replay, float filmTick)
     {
         mchorse.bbs_crowd.access.ReplayCrowdChannels channels = replay == null ? null : mchorse.bbs_crowd.access.ReplayCrowdChannels.of(replay.keyframes);
@@ -53,17 +55,24 @@ public final class CrowdWalkEvaluator
             return null;
         }
 
-        KeyframeChannel<CrowdWalk> channel = channels.crowdWalk;
+        return frame(channels.crowdWalk, localTick(replay, filmTick));
+    }
+
+    public static Frame frame(KeyframeChannel<CrowdWalk> channel, float tick)
+    {
+        if (channel == null || channel.isEmpty())
+        {
+            return null;
+        }
+
         List<Keyframe<CrowdWalk>> list = channel.getKeyframes();
         int size = list.size();
-        float tick = localTick(replay, filmTick);
         int i = indexAt(list, tick);
 
         CrowdWalk from = value(list, i);
         CrowdWalk to = value(list, Math.min(i + 1, size - 1));
         float startTick = list.get(i).getTick();
         float targetTick = list.get(Math.min(i + 1, size - 1)).getTick();
-
 
         Vec3d first = value(list, 0).position();
         Vec3d centre = positionAt(channel, tick);
@@ -76,8 +85,32 @@ public final class CrowdWalkEvaluator
             && tick < list.get(size - 1).getTick()
             && centre.squaredDistanceTo(ahead) > EPSILON;
 
+        Frame baseFrame = new Frame(channel, list, from, to, first, centre, direction, tick, moving,
+            startTick, targetTick, null, null, null, null, null);
+
+        float stagger = MathHelper.clamp(from.stagger, 0F, 1F);
+        int samples = stagger <= 0F ? 1 : (STAGGER_SAMPLES + 1);
+        double[] dxTable = new double[samples];
+        double[] dyTable = new double[samples];
+        double[] dzTable = new double[samples];
+        double[] loosenTable = new double[samples];
+        Vec3d[] facingTable = new Vec3d[samples];
+
+        for (int s = 0; s < samples; s++)
+        {
+            float sampleOffset = samples == 1 ? 0F : (s / (float) STAGGER_SAMPLES);
+            float sampleTick = tick - stagger * sampleOffset * MAX_STAGGER_TICKS;
+            Vec3d at = s == 0 ? centre : positionAt(channel, sampleTick);
+
+            dxTable[s] = at.x - first.x;
+            dyTable[s] = at.y - first.y;
+            dzTable[s] = at.z - first.z;
+            loosenTable[s] = from.spread * bulge(baseFrame, sampleTick) * 0.35D;
+            facingTable[s] = computeFacingAtTick(baseFrame, sampleTick, s == 0 ? centre : at);
+        }
+
         return new Frame(channel, list, from, to, first, centre, direction, tick, moving,
-            startTick, targetTick);
+            startTick, targetTick, dxTable, dyTable, dzTable, loosenTable, facingTable);
     }
 
     /**
@@ -158,6 +191,42 @@ public final class CrowdWalkEvaluator
             return;
         }
 
+        double[] dxTable = frame.dxTable;
+
+        if (dxTable != null && dxTable.length > 0)
+        {
+            if (dxTable.length == 1)
+            {
+                double loosen = frame.loosenTable[0];
+
+                output[0] = baseX + (baseX - centreX) * loosen + dxTable[0];
+                output[1] = baseY + frame.dyTable[0];
+                output[2] = baseZ + (baseZ - centreZ) * loosen + frame.dzTable[0];
+
+                return;
+            }
+
+            double scaled = offset(index) * STAGGER_SAMPLES;
+            int b0 = (int) scaled;
+            if (b0 >= STAGGER_SAMPLES)
+            {
+                b0 = STAGGER_SAMPLES - 1;
+            }
+            int b1 = b0 + 1;
+            double frac = scaled - b0;
+
+            double dx = dxTable[b0] + (dxTable[b1] - dxTable[b0]) * frac;
+            double dy = frame.dyTable[b0] + (frame.dyTable[b1] - frame.dyTable[b0]) * frac;
+            double dz = frame.dzTable[b0] + (frame.dzTable[b1] - frame.dzTable[b0]) * frac;
+            double loosen = frame.loosenTable[b0] + (frame.loosenTable[b1] - frame.loosenTable[b0]) * frac;
+
+            output[0] = baseX + (baseX - centreX) * loosen + dx;
+            output[1] = baseY + dy;
+            output[2] = baseZ + (baseZ - centreZ) * loosen + dz;
+
+            return;
+        }
+
         float tick = memberTick(frame, index);
         Vec3d at = positionAt(frame.channel, tick);
         double loosen = frame.from.spread * bulge(frame, tick) * 0.35D;
@@ -193,7 +262,27 @@ public final class CrowdWalkEvaluator
             return null;
         }
 
+        Vec3d[] facingTable = frame.facingTable;
+
+        if (facingTable != null && facingTable.length > 0)
+        {
+            if (facingTable.length == 1)
+            {
+                return facingTable[0];
+            }
+
+            int bucket = Math.min(STAGGER_SAMPLES, (int) Math.round(offset(index) * STAGGER_SAMPLES));
+
+            return facingTable[bucket];
+        }
+
         float tick = memberTick(frame, index);
+
+        return computeFacingAtTick(frame, tick, null);
+    }
+
+    private static Vec3d computeFacingAtTick(Frame frame, float tick, Vec3d knownHere)
+    {
         int size = frame.list.size();
 
         /* Standing at either end of the route is standing still, and a member that is not going
@@ -203,7 +292,7 @@ public final class CrowdWalkEvaluator
             return null;
         }
 
-        Vec3d here = positionAt(frame.channel, tick);
+        Vec3d here = knownHere != null ? knownHere : positionAt(frame.channel, tick);
         Vec3d ahead = positionAt(frame.channel, tick + FACING_STEP);
         Vec3d direction = ahead.subtract(here);
 
@@ -300,8 +389,19 @@ public final class CrowdWalkEvaluator
     public record Frame(KeyframeChannel<CrowdWalk> channel, List<Keyframe<CrowdWalk>> list,
                         CrowdWalk from, CrowdWalk to, Vec3d first,
                         Vec3d centre, Vec3d forward, float tick, boolean moving,
-                        float startTick, float targetTick)
+                        float startTick, float targetTick,
+                        double[] dxTable, double[] dyTable, double[] dzTable,
+                        double[] loosenTable, Vec3d[] facingTable)
     {
+        public Frame(KeyframeChannel<CrowdWalk> channel, List<Keyframe<CrowdWalk>> list,
+                     CrowdWalk from, CrowdWalk to, Vec3d first,
+                     Vec3d centre, Vec3d forward, float tick, boolean moving,
+                     float startTick, float targetTick)
+        {
+            this(channel, list, from, to, first, centre, forward, tick, moving, startTick, targetTick,
+                null, null, null, null, null);
+        }
+
         /** The waypoint whose settings govern this stretch of the route. */
         public CrowdWalk path()
         {
@@ -320,3 +420,4 @@ public final class CrowdWalkEvaluator
         }
     }
 }
+

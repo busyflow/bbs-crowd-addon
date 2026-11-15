@@ -33,6 +33,27 @@ public class LivingEntityCrowdBodyMixin implements CrowdDrivenEntity
     @Unique
     private int bbs$crowdIndex = Integer.MIN_VALUE;
 
+    @Unique
+    private boolean bbs$crowdMember;
+
+    @Unique
+    private boolean bbs$crowdMemberChecked;
+
+    @Unique
+    private String bbs$crowdRunTag;
+
+    @Unique
+    private String bbs$crowdTag;
+
+    @Unique
+    private boolean bbs$crowdMoving;
+
+    @Unique
+    private boolean bbs$hasWalkHeading;
+
+    @Unique
+    private float bbs$crowdWalkHeading;
+
     @Override
     public int bbs$getCrowdIndex()
     {
@@ -43,6 +64,106 @@ public class LivingEntityCrowdBodyMixin implements CrowdDrivenEntity
     public void bbs$setCrowdIndex(int index)
     {
         this.bbs$crowdIndex = index;
+    }
+
+    @Override
+    public boolean bbs$isCrowdMember()
+    {
+        if (this.bbs$crowdMember)
+        {
+            return true;
+        }
+
+        LivingEntity self = (LivingEntity) (Object) this;
+
+        if (self.getWorld() != null && self.getWorld().isClient)
+        {
+            if (mchorse.bbs_mod.actions.types.crowd.CrowdClientMembers.isMember(self.getId()))
+            {
+                this.bbs$crowdMember = true;
+                this.bbs$crowdMemberChecked = true;
+
+                return true;
+            }
+
+            return false;
+        }
+
+        if (!this.bbs$crowdMemberChecked)
+        {
+            this.bbs$crowdMemberChecked = true;
+            this.bbs$crowdMember = self.getCommandTags().contains("bbs_crowd");
+        }
+
+        return this.bbs$crowdMember;
+    }
+
+    @Override
+    public void bbs$setCrowdMember(boolean member)
+    {
+        this.bbs$crowdMemberChecked = true;
+        this.bbs$crowdMember = member;
+    }
+
+    @Override
+    public String bbs$getCrowdRunTag()
+    {
+        return this.bbs$crowdRunTag;
+    }
+
+    @Override
+    public void bbs$setCrowdRunTag(String runTag)
+    {
+        this.bbs$crowdRunTag = runTag;
+    }
+
+    @Override
+    public String bbs$getCrowdTag()
+    {
+        return this.bbs$crowdTag;
+    }
+
+    @Override
+    public void bbs$setCrowdTag(String crowdTag)
+    {
+        this.bbs$crowdTag = crowdTag;
+    }
+
+    @Override
+    public boolean bbs$isCrowdMoving()
+    {
+        return this.bbs$crowdMoving;
+    }
+
+    @Override
+    public void bbs$setCrowdMoving(boolean moving)
+    {
+        this.bbs$crowdMoving = moving;
+    }
+
+    @Override
+    public boolean bbs$hasCrowdWalkHeading()
+    {
+        return this.bbs$hasWalkHeading;
+    }
+
+    @Override
+    public float bbs$getCrowdWalkHeading()
+    {
+        return this.bbs$crowdWalkHeading;
+    }
+
+    @Override
+    public void bbs$setCrowdWalkHeading(float heading)
+    {
+        this.bbs$hasWalkHeading = true;
+        this.bbs$crowdWalkHeading = heading;
+    }
+
+    @Override
+    public void bbs$clearCrowdWalkHeading()
+    {
+        this.bbs$hasWalkHeading = false;
     }
 
     @Override
@@ -87,4 +208,5 @@ public class LivingEntityCrowdBodyMixin implements CrowdDrivenEntity
         }
     }
 }
+
 

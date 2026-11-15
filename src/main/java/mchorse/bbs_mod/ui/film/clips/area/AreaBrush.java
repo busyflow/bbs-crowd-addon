@@ -38,7 +38,17 @@ public class AreaBrush
      */
     private static final int STEP_UP = 1;
 
+    public interface Target
+    {
+        it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap getCells();
+        int getBrushRadius();
+        void setBrushRadius(int radius);
+        void paint(int x, int y, int z);
+        void erase(int x, int z);
+    }
+
     private static Crowd crowd;
+    private static Target targetObject;
     private static boolean erasing;
     private static boolean painting;
     private static boolean strokeErase;
@@ -52,9 +62,19 @@ public class AreaBrush
         return crowd;
     }
 
+    public static Target getTarget()
+    {
+        return targetObject;
+    }
+
+    public static it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap getTargetCells()
+    {
+        return targetObject == null ? null : targetObject.getCells();
+    }
+
     public static boolean isArmed()
     {
-        return crowd != null;
+        return targetObject != null;
     }
 
     public static boolean isErasing()
@@ -72,9 +92,22 @@ public class AreaBrush
         return hovered;
     }
 
+    public static void clearHover()
+    {
+        hovered = null;
+    }
+
     public static int getHoveredRadius()
     {
-        return hoveredRadius;
+        return targetObject == null ? (hoveredRadius > 0 ? hoveredRadius : 1) : targetObject.getBrushRadius();
+    }
+
+    public static void setBrushRadius(int radius)
+    {
+        if (targetObject != null)
+        {
+            targetObject.setBrushRadius(radius);
+        }
     }
 
     public static void arm(Crowd target, boolean erase)
@@ -82,11 +115,36 @@ public class AreaBrush
         crowd = target;
         erasing = erase;
         painting = false;
+        targetObject = target == null ? null : new Target()
+        {
+            public it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap getCells() { return target.getCells(); }
+            public int getBrushRadius() { return target.brushSize.get(); }
+            public void setBrushRadius(int r) { target.brushSize.set(r); }
+            public void paint(int x, int y, int z) { target.paint(x, y, z); }
+            public void erase(int x, int z) { target.erase(x, z); }
+        };
+    }
+
+    public static void arm(mchorse.bbs_mod.actions.crowd.CrowdPaint paint, int brushRadius, boolean erase)
+    {
+        crowd = null;
+        erasing = erase;
+        painting = false;
+        targetObject = paint == null ? null : new Target()
+        {
+            private int radius = Math.max(1, brushRadius);
+            public it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap getCells() { return paint.getCells(); }
+            public int getBrushRadius() { return this.radius; }
+            public void setBrushRadius(int r) { this.radius = Math.max(1, r); }
+            public void paint(int x, int y, int z) { paint.getCells().put(mchorse.bbs_mod.actions.types.area.ValueAreaCells.key(x, z), y); }
+            public void erase(int x, int z) { paint.getCells().remove(mchorse.bbs_mod.actions.types.area.ValueAreaCells.key(x, z)); }
+        };
     }
 
     public static void disarm()
     {
         crowd = null;
+        targetObject = null;
         painting = false;
         hovered = null;
     }
@@ -123,7 +181,7 @@ public class AreaBrush
      */
     public static boolean click(UIContext context, Area area, Camera camera)
     {
-        if (crowd == null || context.mouseButton > 1)
+        if (targetObject == null || context.mouseButton > 1)
         {
             return false;
         }
@@ -146,7 +204,7 @@ public class AreaBrush
      */
     public static void held(UIContext context, Area area, Camera camera, boolean right)
     {
-        if (crowd == null)
+        if (targetObject == null)
         {
             return;
         }
@@ -164,7 +222,7 @@ public class AreaBrush
     /** Track the column under the cursor so the viewport can show where a stroke would land. */
     public static void hover(UIContext context, Area area, Camera camera)
     {
-        if (crowd == null)
+        if (targetObject == null)
         {
             hovered = null;
 
@@ -172,11 +230,16 @@ public class AreaBrush
         }
 
         hovered = trace(context, area, camera);
-        hoveredRadius = crowd.brushSize.get();
+        hoveredRadius = targetObject.getBrushRadius();
     }
 
     private static void stamp(UIContext context, Area area, Camera camera, boolean erase)
     {
+        if (targetObject == null)
+        {
+            return;
+        }
+
         BlockPos hit = trace(context, area, camera);
 
         if (hit == null)
@@ -185,7 +248,7 @@ public class AreaBrush
         }
 
         World world = MinecraftClient.getInstance().world;
-        int radius = crowd.brushSize.get();
+        int radius = targetObject.getBrushRadius();
 
         /* Half a block of slack, so the rim cells whose centres sit just outside the radius are
          * still painted. Testing the centre alone leaves the corners bitten off, which at the
@@ -206,7 +269,7 @@ public class AreaBrush
 
                 if (erase)
                 {
-                    crowd.erase(x, z);
+                    targetObject.erase(x, z);
 
                     continue;
                 }
@@ -215,7 +278,7 @@ public class AreaBrush
 
                 if (y != Integer.MIN_VALUE)
                 {
-                    crowd.paint(x, y, z);
+                    targetObject.paint(x, y, z);
                 }
             }
         }
@@ -277,13 +340,13 @@ public class AreaBrush
     {
         World world = MinecraftClient.getInstance().world;
 
-        if (world == null || camera == null)
+        if (world == null || camera == null || area == null)
         {
             return null;
         }
 
         Vector3f rayOffset = new Vector3f();
-        Vector3f rayDirection = CameraUtils.getMouseRay(camera.projection, camera.view, context.mouseX, context.mouseY, area.x, area.y, area.w, area.h, rayOffset);
+        Vector3f rayDirection = camera.getMouseRay( context.mouseX, context.mouseY, area.x, area.y, area.w, area.h, rayOffset);
 
         BlockHitResult result = RayTracing.rayTrace(
             world,
@@ -292,6 +355,6 @@ public class AreaBrush
             512F
         );
 
-        return result.getType() == HitResult.Type.MISS ? null : result.getBlockPos();
+        return result == null || result.getType() == HitResult.Type.MISS ? null : result.getBlockPos();
     }
 }

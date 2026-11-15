@@ -29,6 +29,7 @@ import mchorse.bbs_mod.settings.values.core.ValueColor;
 import mchorse.bbs_mod.settings.values.core.ValueLink;
 import mchorse.bbs_mod.utils.colors.Color;
 import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.world.Heightmap;
 import net.minecraft.world.chunk.ChunkStatus;
@@ -115,26 +116,40 @@ public class CrowdKeyframeRuntime
             boolean visible = channels == null || channels.crowdVisible.isEmpty()
                 || channels.crowdVisible.interpolate(replay.getTick(tick), true);
 
-            for (LivingEntity member : members)
+            for (int m = 0, len = members.size(); m < len; m++)
             {
+                LivingEntity member = members.get(m);
+
                 if (member.isInvisible() == visible)
                 {
                     member.setInvisible(!visible);
                 }
-                member.setSilent(!visible);
-                member.setInvulnerable(true);
+
+                if (member.isSilent() == visible)
+                {
+                    member.setSilent(!visible);
+                }
+
+                if (!member.isInvulnerable())
+                {
+                    member.setInvulnerable(true);
+                }
+
                 member.fallDistance = 0F;
                 member.hurtTime = 0;
                 member.maxHurtTime = 0;
+
+                if (member instanceof CrowdDrivenEntity driven)
+                {
+                    driven.bbs$setCrowdMoving(false);
+                    driven.bbs$clearCrowdWalkHeading();
+                }
             }
 
             /* A keyframed behaviour steers the members live (wander, run, freak out, stand), so it
              * owns their movement and jumping this tick - a walk route would only fight it. It does
              * not own where they look: a look keyframe is someone saying outright what the crowd
              * is watching, and a behaviour's own idle glancing is not an argument against it. */
-            Set<LivingEntity> movingMembers = new HashSet<>();
-            Map<LivingEntity, Float> walkHeadings = new HashMap<>();
-
             CrowdLookEvaluator.TargetResolver resolver = (target, filmTick) ->
             {
                 if (actors != null)
@@ -178,7 +193,7 @@ public class CrowdKeyframeRuntime
                  * rather than a push applied afterwards - a push is undone by the next tick's
                  * placement, and anything that survives it does so by fighting the route. Only a
                  * crowd with no route left to fight gets a real jump. */
-                boolean walked = applyWalk(world, film, replay, crowd, members, tick, movingMembers, walkHeadings, hasLook);
+                boolean walked = applyWalk(world, film, replay, crowd, members, tick, null, null, hasLook);
 
                 if (!walked)
                 {
@@ -187,10 +202,13 @@ public class CrowdKeyframeRuntime
             }
 
             /* Last, so it is the final word on the head whatever moved the body this tick. */
-            applyLook(film, replay, members, tick, lookSample, movingMembers, walkHeadings);
+            applyLook(film, replay, members, tick, lookSample, null, null);
 
-            applyTexture(replay, members, tick);
-            applyColor(replay, members, tick);
+            if (crowd.useActorForm.get())
+            {
+                applyTexture(replay, members, tick);
+                applyColor(replay, members, tick);
+            }
         }
     }
 
@@ -200,6 +218,9 @@ public class CrowdKeyframeRuntime
      * a heavy value tree every tick; keying by tag keeps two crowds from sharing per-tick fields.
      */
     private static final Map<String, CrowdBehaviorActionClip> BEHAVIOR_CLIPS = new HashMap<>();
+
+    /** Per-tick spatial ground height cache so members sharing a column reuse the surface scan. */
+    private static final it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap GROUND_Y_CACHE = new it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap();
 
     /**
      * Drive the crowd by its keyframed behaviour, if it has one, and report whether it did.
@@ -303,12 +324,22 @@ public class CrowdKeyframeRuntime
         CrowdPaintArea paint = formation == CrowdFormation.PAINT ? new CrowdPaintArea(crowd.getCells()) : null;
         double spacing = crowd.spacing.get();
         double[] position = new double[3];
+        double[] walkOffset = new double[3];
 
         Vec3d centre = crowdCentre(crowd, paint, formation, anchor, count, spacing);
         CrowdJumpEvaluator.Frame jump = CrowdJumpEvaluator.frame(replay, tick);
 
-        for (LivingEntity member : members)
+        boolean terrainFollow = (frame != null && frame.path().terrainFollow)
+            || (paintFrame != null && paintFrame.path().terrainFollow);
+
+        if (terrainFollow)
         {
+            GROUND_Y_CACHE.clear();
+        }
+
+        for (int m = 0, len = members.size(); m < len; m++)
+        {
+            LivingEntity member = members.get(m);
             int index = CrowdUtils.entityIndex(member);
             Vec3d heading = null;
 
@@ -319,7 +350,6 @@ public class CrowdKeyframeRuntime
 
                 if (frame != null)
                 {
-                    double[] walkOffset = new double[3];
                     CrowdWalkEvaluator.memberPosition(frame, index, 0D, 0D, 0D, 0D, 0D, 0D, walkOffset);
                     position[0] += walkOffset[0];
                     position[1] += walkOffset[1];
@@ -349,12 +379,9 @@ public class CrowdKeyframeRuntime
                 }
             }
 
-            boolean terrainFollow = (frame != null && frame.path().terrainFollow)
-                || (paintFrame != null && paintFrame.path().terrainFollow);
-
             if (terrainFollow)
             {
-                position[1] = groundY(world, position[0], position[2], position[1]);
+                position[1] = groundYCached(world, position[0], position[2], position[1]);
             }
 
             if (jump != null)
@@ -370,46 +397,62 @@ public class CrowdKeyframeRuntime
             double dx = position[0] - member.getX();
             double dz = position[2] - member.getZ();
             double moveDist = Math.sqrt(dx * dx + dz * dz);
-            
+
             boolean isRunning = (frame != null && frame.path().run) || (paintFrame != null && paintFrame.path().run);
             boolean isMoving = (frame != null && frame.moving()) || (paintFrame != null && paintFrame.isMoving(index));
-            
-            if (isMoving && moveDist < 10.0D) {
-                double maxSpeed = isRunning ? 0.6D : 0.25D; // Smooth walk/sprint speeds
+
+            member.setStepHeight(1.0F);
+
+            if (isMoving && moveDist < 10.0D)
+            {
+                double maxSpeed = isRunning ? 0.6D : 0.25D;
                 Vec3d desired = new Vec3d(dx, 0, dz);
-                if (moveDist > maxSpeed) {
+                if (moveDist > maxSpeed)
+                {
                     desired = desired.normalize().multiply(maxSpeed);
                 }
-                
+
                 boolean flip = Math.floorMod(CrowdUtils.entitySeed(member, crowd.seed.get(), 0x2a71) + tick / 10, 2) == 0;
                 Vec3d allowed = CrowdSteering.getAllowedMotion(world, member, desired, 1.0D, true, flip);
-                
-                member.setVelocity(allowed.x, member.getVelocity().y, allowed.z);
-            } else {
-                member.setPos(position[0], position[1], position[2]);
+                double vy = member.getVelocity().y;
+
+                if (!terrainFollow)
+                {
+                    double dy = position[1] - member.getY();
+                    double maxVerticalSpeed = isRunning ? 0.6D : 0.25D;
+                    if (dy > maxVerticalSpeed) dy = maxVerticalSpeed;
+                    if (dy < -maxVerticalSpeed) dy = -maxVerticalSpeed;
+                    vy = dy;
+                }
+
+                member.move(net.minecraft.entity.MovementType.SELF, new Vec3d(allowed.x, vy, allowed.z));
+                /* Reset horizontal velocity after moving so LivingEntity.travel() does not move a second time this tick. */
+                member.setVelocity(0D, terrainFollow ? member.getVelocity().y : 0D, 0D);
+            }
+            else
+            {
+                if (Math.abs(position[0] - member.getX()) > 1.0E-5D
+                    || Math.abs(position[1] - member.getY()) > 1.0E-5D
+                    || Math.abs(position[2] - member.getZ()) > 1.0E-5D)
+                {
+                    member.setPos(position[0], position[1], position[2]);
+                }
+
                 member.setVelocity(Vec3d.ZERO);
-                member.velocityDirty = true;
                 member.fallDistance = 0F;
                 member.setOnGround(true);
             }
-            
-            member.setStepHeight(1.0F);
-            
-            if (!terrainFollow) {
-                double dy = position[1] - member.getY();
-                double maxVerticalSpeed = isRunning ? 0.6D : 0.25D;
-                if (dy > maxVerticalSpeed) dy = maxVerticalSpeed;
-                if (dy < -maxVerticalSpeed) dy = -maxVerticalSpeed;
-                member.setVelocity(member.getVelocity().x, dy, member.getVelocity().z);
+
+            boolean sprinting = isRunning && isMoving;
+            if (member.isSprinting() != sprinting)
+            {
+                member.setSprinting(sprinting);
             }
-            
-            member.move(net.minecraft.entity.MovementType.SELF, member.getVelocity());
 
-            member.setInvulnerable(true);
-            member.hurtTime = 0;
-            member.maxHurtTime = 0;
-
-            member.setSprinting(isRunning && isMoving);
+            if (member instanceof CrowdDrivenEntity driven)
+            {
+                driven.bbs$setCrowdMoving(isMoving);
+            }
 
             if (isMoving && movingMembers != null)
             {
@@ -418,7 +461,6 @@ public class CrowdKeyframeRuntime
 
             if (moveDist > 0.001D && isMoving)
             {
-                // Limbs animate naturally with member.move, but we can sync the animator for extra safety
                 member.limbAnimator.updateLimbs((float) Math.min(moveDist * 4.0F, 1.5F), 0.4F);
             }
 
@@ -426,6 +468,11 @@ public class CrowdKeyframeRuntime
             {
                 float target = (float) (MathHelper.atan2(heading.z, heading.x) * (180D / Math.PI)) - 90F;
                 float yaw = turnToward(member.getYaw(), target, TURN_DEGREES_PER_TICK);
+
+                if (member instanceof CrowdDrivenEntity driven)
+                {
+                    driven.bbs$setCrowdWalkHeading(target);
+                }
 
                 if (walkHeadings != null)
                 {
@@ -519,6 +566,24 @@ public class CrowdKeyframeRuntime
         Vec3d offset = CrowdUtils.formationPoint(formation, index, count, spacing, crowd.holeRadius.get());
 
         return anchor.add(offset);
+    }
+
+    private static double groundYCached(ServerWorld world, double x, double z, double fallback)
+    {
+        int blockX = MathHelper.floor(x);
+        int blockZ = MathHelper.floor(z);
+        int originY = MathHelper.floor(fallback);
+        long key = (((long) (blockX & 0x3FFFFFF)) << 38) | (((long) (blockZ & 0x3FFFFFF)) << 12) | (originY & 0xFFFL);
+
+        if (GROUND_Y_CACHE.containsKey(key))
+        {
+            return GROUND_Y_CACHE.get(key);
+        }
+
+        double result = groundY(world, blockX + 0.5D, blockZ + 0.5D, fallback);
+        GROUND_Y_CACHE.put(key, result);
+
+        return result;
     }
 
     /** Keep the crowd's feet on the surface without loading chunks or levitating through ceilings. */
@@ -638,32 +703,20 @@ public class CrowdKeyframeRuntime
                 continue;
             }
 
-            /* Standing on the ground is measured, not asked for. A walked crowd is placed with
-             * setPos, which goes around the movement code that maintains isOnGround - so the
-             * flag reads false forever and every member was skipped here, which is a crowd that
-             * never jumps at all. */
-            double ground = groundY(world, member.getX(), member.getZ(), member.getY());
-
-            if (member.getY() > ground + AIRBORNE_EPSILON)
-            {
-                continue;
-            }
-
             int index = CrowdUtils.entityIndex(member);
 
             if (frame.jumps(index))
             {
-                jump(member, frame.power(index));
+                if (member.isOnGround() || Math.abs(member.getVelocity().y) < 0.15D)
+                {
+                    jump(member, frame.power(index));
+                }
             }
         }
     }
 
     /**
      * Push a member off the ground and let gravity have it back.
-     *
-     * <p>Done by velocity rather than through the mob's jump control, which only acts when the
-     * mob's AI is ticking - and a crowd with No mob AI on has none, so that route would jump
-     * some crowds and not others for a reason nobody could see from the outside.</p>
      */
     private static void jump(LivingEntity entity, double power)
     {
@@ -674,6 +727,11 @@ public class CrowdKeyframeRuntime
         entity.velocityDirty = true;
         entity.setOnGround(false);
         entity.setJumping(true);
+
+        if (entity instanceof MobEntity mob)
+        {
+            mob.getJumpControl().setActive();
+        }
     }
 
     /**
@@ -718,7 +776,8 @@ public class CrowdKeyframeRuntime
                 member.setHeadYaw(lookYaw);
             }
 
-            boolean isMoving = movingMembers != null && movingMembers.contains(member);
+            CrowdDrivenEntity driven = member instanceof CrowdDrivenEntity d ? d : null;
+            boolean isMoving = driven != null ? driven.bbs$isCrowdMoving() : (movingMembers != null && movingMembers.contains(member));
             float body;
 
             if (control.bodyYaw())
@@ -727,9 +786,18 @@ public class CrowdKeyframeRuntime
             }
             else if (isMoving)
             {
-                body = walkHeadings != null && walkHeadings.containsKey(member)
-                    ? walkHeadings.get(member)
-                    : curYaw;
+                if (driven != null && driven.bbs$hasCrowdWalkHeading())
+                {
+                    body = driven.bbs$getCrowdWalkHeading();
+                }
+                else if (walkHeadings != null && walkHeadings.containsKey(member))
+                {
+                    body = walkHeadings.get(member);
+                }
+                else
+                {
+                    body = curYaw;
+                }
             }
             else
             {
@@ -739,7 +807,7 @@ public class CrowdKeyframeRuntime
             member.setBodyYaw(body);
             member.setYaw(body);
 
-            if (member instanceof CrowdDrivenEntity driven)
+            if (driven != null)
             {
                 driven.bbs$driveBodyYaw();
             }

@@ -51,20 +51,20 @@ public class UICrowdReplayProperties extends UIScrollView
         this.onEdit = onEdit;
         this.scroll.cancelScrolling();
 
-        this.keepBehavior = new UIToggle(IKey.constant("Keep behaviour clips"), (b) ->
+        this.keepBehavior = new UIToggle(IKey.constant("Blend with background wander AI"), (b) ->
         {
             if (this.form != null)
             {
                 this.form.keepBehavior.set(b.getValue());
             }
         });
-        this.keepBehavior.tooltip(IKey.constant("On, keyframes override the crowd's behaviour clips only where they have keys, so a stretch with no walk keyframes leaves the behaviour steering.\n\nOff, the keyframes are the whole story."));
+        this.keepBehavior.tooltip(IKey.constant("When checked, crowd members continue ambient idle/wandering during timeline stretches without keyframes.\n\nWhen unchecked, crowd members only move when driven directly by timeline keyframes."));
         this.settings = new UICrowdSettings(onEdit);
 
         this.column(UIConstants.MARGIN).scroll().vertical().stretch().padding(UIConstants.SCROLL_PADDING);
 
-        this.add(this.keepBehavior);
-        this.add(this.settings.marginTop(UIConstants.SECTION_GAP));
+        this.add(this.settings);
+        this.add(this.keepBehavior.marginTop(UIConstants.SECTION_GAP));
     }
 
     /**

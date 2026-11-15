@@ -147,7 +147,7 @@ public final class CrowdPaintEvaluator
                 sb.append('_').append(val.stagger)
                   .append('_').append(val.spread)
                   .append('_').append(val.size())
-                  .append('_').append(val.getCells().hashCode());
+                  .append('_').append(val.cellsHash());
             }
         }
 

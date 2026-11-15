@@ -131,6 +131,7 @@ public class CrowdSpawner
         boolean exportFull = CrowdSettings.isCrowdExportFull();
         int spawnCount = (FilmExportState.isAnyExporting() && exportFull) || preview <= 0 ? count : Math.min(preview, count);
         IntList spawned = new IntArrayList(spawnCount);
+        List<LivingEntity> spawnedEntities = new ArrayList<>(spawnCount);
 
         /* Where this crowd is looking at the tick it appears, so a member can be placed already
          * turned. Spawning everyone facing their formation angle and letting the look keyframes
@@ -161,6 +162,7 @@ public class CrowdSpawner
                 ActorEntity actorEntity = new ActorEntity(BBSMod.ACTOR_ENTITY, world);
 
                 actorEntity.setForm(form);
+                actorEntity.setPickUpItems(false);
                 entity = actorEntity;
             }
             else
@@ -181,7 +183,10 @@ public class CrowdSpawner
 
                 entityData = mob.initialize(world, world.getLocalDifficulty(initial), SpawnReason.COMMAND, entityData, null);
                 mob.setPersistent();
-                mob.setAiDisabled(crowd.disableAi.get());
+                /* Keep vanilla NoAI false so canMoveVoluntarily() and gravity/travel() remain active;
+                 * MobEntityCrowdMixin skips tickNewAi() (Brain, sensors, navigation, goals) directly. */
+                mob.setAiDisabled(false);
+                mob.setCanPickUpLoot(false);
                 mob.setSilent(false);
                 mob.setCustomNameVisible(false);
                 entity = mob;
@@ -253,6 +258,7 @@ public class CrowdSpawner
             if (world.spawnEntity(entity))
             {
                 spawned.add(entity.getId());
+                spawnedEntities.add(entity);
 
                 if (entity instanceof ActorEntity actorEntity)
                 {
@@ -267,6 +273,8 @@ public class CrowdSpawner
                 BBSCrowdMod.LOGGER.warn("[BBS-CROWD] world.spawnEntity returned false for crowd member {} of crowd {}", i, tag);
             }
         }
+
+        CrowdUtils.cacheCrowd(world, film, tag, spawnedEntities);
 
         /* Tell the clients who these are as soon as they exist, rather than leaving it to the
          * behaviour clip: a crowd is allowed to have no behaviour at all, and one that never

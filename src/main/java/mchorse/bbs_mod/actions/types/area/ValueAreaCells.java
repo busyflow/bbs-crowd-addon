@@ -15,6 +15,10 @@ import mchorse.bbs_mod.settings.values.base.BaseValueBasic;
  */
 public class ValueAreaCells extends BaseValueBasic<Long2IntOpenHashMap>
 {
+    private boolean hashDirty = true;
+    private int cachedHash;
+    private int cachedSize = -1;
+
     public ValueAreaCells(String id)
     {
         super(id, new Long2IntOpenHashMap());
@@ -45,6 +49,31 @@ public class ValueAreaCells extends BaseValueBasic<Long2IntOpenHashMap>
         return this.get().containsKey(key(x, z));
     }
 
+    public void markDirty()
+    {
+        this.hashDirty = true;
+    }
+
+    public int getCellsHash()
+    {
+        if (this.hashDirty || this.value.size() != this.cachedSize)
+        {
+            this.cachedHash = this.value.hashCode();
+            this.cachedSize = this.value.size();
+            this.hashDirty = false;
+        }
+
+        return this.cachedHash;
+    }
+
+    @Override
+    public void postNotify(mchorse.bbs_mod.settings.values.base.BaseValue value, int flag)
+    {
+        this.hashDirty = true;
+
+        super.postNotify(value, flag);
+    }
+
     @Override
     public BaseType toData()
     {
@@ -66,6 +95,7 @@ public class ValueAreaCells extends BaseValueBasic<Long2IntOpenHashMap>
     public void fromData(BaseType data)
     {
         this.value.clear();
+        this.hashDirty = true;
 
         if (!data.isList())
         {
@@ -80,3 +110,4 @@ public class ValueAreaCells extends BaseValueBasic<Long2IntOpenHashMap>
         }
     }
 }
+

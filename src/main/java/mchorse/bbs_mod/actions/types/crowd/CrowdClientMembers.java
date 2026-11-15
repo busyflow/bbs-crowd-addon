@@ -23,7 +23,7 @@ public final class CrowdClientMembers
      * each announces only its own; the set is emptied when the film stops, so nothing outlives
      * the shot it belonged to.
      */
-    public static void add(int[] ids)
+    public static synchronized void add(int[] ids)
     {
         for (int id : ids)
         {
@@ -31,7 +31,15 @@ public final class CrowdClientMembers
         }
     }
 
-    public static void clear()
+    public static synchronized void add(it.unimi.dsi.fastutil.ints.IntList ids)
+    {
+        for (int i = 0, c = ids.size(); i < c; i++)
+        {
+            MEMBERS.add(ids.getInt(i));
+        }
+    }
+
+    public static synchronized void clear()
     {
         MEMBERS.clear();
     }

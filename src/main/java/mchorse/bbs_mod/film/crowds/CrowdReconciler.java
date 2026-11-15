@@ -1,7 +1,9 @@
 package mchorse.bbs_mod.film.crowds;
 
+import mchorse.bbs_crowd.CrowdSettings;
 import mchorse.bbs_mod.actions.types.crowd.CrowdUtils;
 import mchorse.bbs_mod.film.Film;
+import mchorse.bbs_mod.film.FilmExportState;
 import mchorse.bbs_mod.film.replays.Replay;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.server.world.ServerWorld;
@@ -72,14 +74,23 @@ public class CrowdReconciler
                 continue;
             }
 
+            boolean isFullExport = FilmExportState.isAnyExporting() && CrowdSettings.isCrowdExportFull();
             int signature = this.hasPaintKeyframes(film, crowd) ? crowd.signatureWithoutCells() : crowd.signature();
+
+            if (isFullExport)
+            {
+                signature ^= 0x5A91C2D3;
+            }
 
             if (live != null && live == signature)
             {
                 if (tick % 20 == 0)
                 {
                     List<LivingEntity> liveMembers = CrowdUtils.getCrowd(world, film, crowd.crowdTag.get(), Vec3d.ZERO, 0D);
-                    if (liveMembers.isEmpty())
+                    int preview = CrowdSettings.getCrowdPreviewCount();
+                    int maxAllowed = isFullExport || preview <= 0 ? crowd.count.get() : Math.min(preview, crowd.count.get());
+
+                    if (liveMembers.isEmpty() || (!isFullExport && liveMembers.size() > maxAllowed))
                     {
                         live = null;
                         this.spawned.remove(id);

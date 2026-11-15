@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public class HostileEntityCrowdMixin {
     @Inject(method = "isDisallowedInPeaceful", at = @At("HEAD"), cancellable = true)
     private void bbs_crowd$isDisallowedInPeaceful(CallbackInfoReturnable<Boolean> cir) {
-        if (((HostileEntity) (Object) this).getCommandTags().contains(CrowdUtils.INTERNAL_TAG)) {
+        if (CrowdUtils.isCrowdMember((HostileEntity) (Object) this)) {
             cir.setReturnValue(false);
         }
     }

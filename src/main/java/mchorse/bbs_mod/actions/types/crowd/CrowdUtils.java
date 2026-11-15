@@ -33,6 +33,27 @@ public class CrowdUtils
 
     private static final AtomicInteger RUN_COUNTER = new AtomicInteger();
     private static final Map<Film, String> RUN_TAGS = new WeakHashMap<>();
+    private static final Map<ServerWorld, Map<String, List<LivingEntity>>> LIVE_CROWDS = new WeakHashMap<>();
+
+    public static boolean isCrowdMember(Entity entity)
+    {
+        if (entity instanceof CrowdDrivenEntity driven)
+        {
+            return driven.bbs$isCrowdMember();
+        }
+
+        if (entity == null)
+        {
+            return false;
+        }
+
+        if (entity.getWorld() != null && entity.getWorld().isClient)
+        {
+            return CrowdClientMembers.isMember(entity.getId());
+        }
+
+        return entity.getCommandTags().contains(INTERNAL_TAG);
+    }
 
     public static String crowdTag(String raw)
     {
@@ -54,6 +75,61 @@ public class CrowdUtils
         }
     }
 
+    private static String cacheKey(String runTag, String crowdTag)
+    {
+        return runTag + "|" + crowdTag;
+    }
+
+    public static void cacheCrowd(ServerWorld world, Film film, String crowdTag, List<LivingEntity> members)
+    {
+        if (world == null || members == null)
+        {
+            return;
+        }
+
+        String runTag = getRunTag(film);
+        String tag = crowdTag(crowdTag);
+
+        synchronized (LIVE_CROWDS)
+        {
+            LIVE_CROWDS.computeIfAbsent(world, (w) -> new java.util.HashMap<>())
+                .put(cacheKey(runTag, tag), new ArrayList<>(members));
+        }
+    }
+
+    public static void invalidateCache(ServerWorld world, Film film, String crowdTag)
+    {
+        if (world == null)
+        {
+            return;
+        }
+
+        synchronized (LIVE_CROWDS)
+        {
+            Map<String, List<LivingEntity>> map = LIVE_CROWDS.get(world);
+
+            if (map != null)
+            {
+                if (crowdTag == null)
+                {
+                    if (film == null)
+                    {
+                        map.clear();
+                    }
+                    else
+                    {
+                        String prefix = getRunTag(film) + "|";
+                        map.keySet().removeIf((k) -> k.startsWith(prefix));
+                    }
+                }
+                else
+                {
+                    map.remove(cacheKey(getRunTag(film), crowdTag(crowdTag)));
+                }
+            }
+        }
+    }
+
     public static void tag(Entity entity, Film film, String crowdTag)
     {
         tag(entity, film, crowdTag, -1);
@@ -61,21 +137,52 @@ public class CrowdUtils
 
     public static void tag(Entity entity, Film film, String crowdTag, int index)
     {
+        String runTag = getRunTag(film);
+        String normalizedTag = crowdTag(crowdTag);
+
         entity.addCommandTag(INTERNAL_TAG);
-        entity.addCommandTag(getRunTag(film));
-        entity.addCommandTag(crowdTag(crowdTag));
+        entity.addCommandTag(runTag);
+        entity.addCommandTag(normalizedTag);
 
         if (index >= 0)
         {
             entity.addCommandTag(INDEX_TAG_PREFIX + index);
         }
+
+        if (entity instanceof CrowdDrivenEntity driven)
+        {
+            driven.bbs$setCrowdMember(true);
+            driven.bbs$setCrowdRunTag(runTag);
+            driven.bbs$setCrowdTag(normalizedTag);
+
+            if (index >= 0)
+            {
+                driven.bbs$setCrowdIndex(index);
+            }
+        }
     }
 
     public static boolean hasTags(Entity entity, Film film, String crowdTag)
     {
-        return entity.getCommandTags().contains(INTERNAL_TAG)
-            && entity.getCommandTags().contains(getRunTag(film))
-            && entity.getCommandTags().contains(crowdTag(crowdTag));
+        String runTag = getRunTag(film);
+        String tag = crowdTag(crowdTag);
+
+        if (entity instanceof CrowdDrivenEntity driven)
+        {
+            if (!driven.bbs$isCrowdMember())
+            {
+                return false;
+            }
+
+            if (driven.bbs$getCrowdRunTag() != null && driven.bbs$getCrowdTag() != null)
+            {
+                return runTag.equals(driven.bbs$getCrowdRunTag()) && tag.equals(driven.bbs$getCrowdTag());
+            }
+        }
+
+        Set<String> tags = entity.getCommandTags();
+
+        return tags.contains(INTERNAL_TAG) && tags.contains(runTag) && tags.contains(tag);
     }
 
     /**
@@ -92,7 +199,51 @@ public class CrowdUtils
      */
     public static List<LivingEntity> getCrowd(ServerWorld world, Film film, String crowdTag, Vec3d center, double range)
     {
-        Predicate<LivingEntity> member = memberTest(film, crowdTag);
+        String runTag = getRunTag(film);
+        String tag = crowdTag(crowdTag);
+
+        if (range <= 0D)
+        {
+            List<LivingEntity> cached = null;
+
+            synchronized (LIVE_CROWDS)
+            {
+                Map<String, List<LivingEntity>> map = LIVE_CROWDS.get(world);
+
+                if (map != null)
+                {
+                    cached = map.get(cacheKey(runTag, tag));
+                }
+            }
+
+            if (cached != null && !cached.isEmpty())
+            {
+                boolean anyInvalid = false;
+
+                for (int i = 0, n = cached.size(); i < n; i++)
+                {
+                    LivingEntity e = cached.get(i);
+
+                    if (e == null || e.isRemoved() || !e.isAlive() || e.getWorld() != world)
+                    {
+                        anyInvalid = true;
+                        break;
+                    }
+                }
+
+                if (anyInvalid)
+                {
+                    cached.removeIf((e) -> e == null || e.isRemoved() || !e.isAlive() || e.getWorld() != world);
+                }
+
+                if (!cached.isEmpty())
+                {
+                    return cached;
+                }
+            }
+        }
+
+        Predicate<LivingEntity> member = memberTest(runTag, tag);
         List<LivingEntity> entities = range <= 0D
             ? collectTagged(world, member)
             : world.getEntitiesByClass(LivingEntity.class,
@@ -105,6 +256,15 @@ public class CrowdUtils
         entities.sort(Comparator
             .comparingInt(CrowdUtils::entityIndex)
             .thenComparingInt(Entity::getId));
+
+        if (range <= 0D && !entities.isEmpty())
+        {
+            synchronized (LIVE_CROWDS)
+            {
+                LIVE_CROWDS.computeIfAbsent(world, (w) -> new java.util.HashMap<>())
+                    .put(cacheKey(runTag, tag), entities);
+            }
+        }
 
         return entities;
     }
@@ -119,14 +279,41 @@ public class CrowdUtils
      */
     private static Predicate<LivingEntity> memberTest(Film film, String crowdTag)
     {
-        String runTag = getRunTag(film);
-        String tag = crowdTag(crowdTag);
+        return memberTest(getRunTag(film), crowdTag(crowdTag));
+    }
 
+    private static Predicate<LivingEntity> memberTest(String runTag, String tag)
+    {
         return (entity) ->
         {
+            if (entity instanceof CrowdDrivenEntity driven)
+            {
+                if (!driven.bbs$isCrowdMember())
+                {
+                    return false;
+                }
+
+                if (driven.bbs$getCrowdRunTag() != null && driven.bbs$getCrowdTag() != null)
+                {
+                    return runTag.equals(driven.bbs$getCrowdRunTag()) && tag.equals(driven.bbs$getCrowdTag());
+                }
+            }
+
             Set<String> tags = entity.getCommandTags();
 
-            return tags.contains(INTERNAL_TAG) && tags.contains(runTag) && tags.contains(tag);
+            if (tags.contains(INTERNAL_TAG) && tags.contains(runTag) && tags.contains(tag))
+            {
+                if (entity instanceof CrowdDrivenEntity driven)
+                {
+                    driven.bbs$setCrowdMember(true);
+                    driven.bbs$setCrowdRunTag(runTag);
+                    driven.bbs$setCrowdTag(tag);
+                }
+
+                return true;
+            }
+
+            return false;
         };
     }
 
@@ -152,6 +339,8 @@ public class CrowdUtils
 
     public static void removeCrowd(ServerWorld world, Film film, String crowdTag)
     {
+        invalidateCache(world, film, crowdTag);
+
         for (LivingEntity mob : collectTagged(world, memberTest(film, crowdTag)))
         {
             mob.discard();
@@ -160,10 +349,22 @@ public class CrowdUtils
 
     public static void removeAllForFilm(ServerWorld world, Film film)
     {
+        invalidateCache(world, film, null);
+
         String runTag = getRunTag(film);
 
         for (LivingEntity mob : collectTagged(world, (entity) ->
         {
+            if (entity instanceof CrowdDrivenEntity driven && !driven.bbs$isCrowdMember())
+            {
+                return false;
+            }
+
+            if (entity instanceof CrowdDrivenEntity driven && driven.bbs$getCrowdRunTag() != null)
+            {
+                return runTag.equals(driven.bbs$getCrowdRunTag());
+            }
+
             Set<String> tags = entity.getCommandTags();
 
             return tags.contains(INTERNAL_TAG) && tags.contains(runTag);
@@ -189,8 +390,15 @@ public class CrowdUtils
      */
     public static void sweepOrphans(ServerWorld world, Collection<String> activeRunTags)
     {
+        invalidateCache(world, null, null);
+
         for (LivingEntity mob : collectTagged(world, (entity) ->
         {
+            if (entity instanceof CrowdDrivenEntity driven && !driven.bbs$isCrowdMember())
+            {
+                return false;
+            }
+
             Set<String> tags = entity.getCommandTags();
 
             if (!tags.contains(INTERNAL_TAG))

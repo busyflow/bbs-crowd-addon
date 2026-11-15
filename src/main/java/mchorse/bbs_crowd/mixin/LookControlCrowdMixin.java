@@ -36,7 +36,7 @@ public class LookControlCrowdMixin
     @Inject(method = "tick", at = @At("HEAD"), cancellable = true)
     private void bbs$skipCrowdLook(CallbackInfo info)
     {
-        if (this.entity.getCommandTags().contains(CrowdUtils.INTERNAL_TAG))
+        if (CrowdUtils.isCrowdMember(this.entity))
         {
             info.cancel();
         }
