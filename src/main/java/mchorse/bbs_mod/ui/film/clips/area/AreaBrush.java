@@ -50,6 +50,7 @@ public class AreaBrush
     private static Crowd crowd;
     private static Target targetObject;
     private static boolean erasing;
+    private static boolean bucketMode;
     private static boolean painting;
     private static boolean strokeErase;
 
@@ -80,6 +81,11 @@ public class AreaBrush
     public static boolean isErasing()
     {
         return erasing;
+    }
+
+    public static boolean isBucket()
+    {
+        return bucketMode;
     }
 
     public static boolean isPainting()
@@ -114,6 +120,7 @@ public class AreaBrush
     {
         crowd = target;
         erasing = erase;
+        bucketMode = false;
         painting = false;
         targetObject = target == null ? null : new Target()
         {
@@ -123,6 +130,12 @@ public class AreaBrush
             public void paint(int x, int y, int z) { target.paint(x, y, z); }
             public void erase(int x, int z) { target.erase(x, z); }
         };
+    }
+
+    public static void armBucket(Crowd target)
+    {
+        arm(target, false);
+        bucketMode = target != null;
     }
 
     public static void arm(mchorse.bbs_mod.actions.crowd.CrowdPaint paint, int brushRadius, boolean erase)
@@ -145,6 +158,7 @@ public class AreaBrush
     {
         crowd = null;
         targetObject = null;
+        bucketMode = false;
         painting = false;
         hovered = null;
     }
@@ -186,11 +200,87 @@ public class AreaBrush
             return false;
         }
 
+        if (bucketMode)
+        {
+            BlockPos hit = trace(context, area, camera);
+            if (hit != null)
+            {
+                floodFill(hit, erasing || context.mouseButton == 1);
+                if (onFinishStroke != null)
+                {
+                    onFinishStroke.run();
+                }
+            }
+            return true;
+        }
+
         /* Right-drag erases whatever the current mode is, so correcting a stroke doesn't mean
          * going back to the panel to flip a toggle and back. */
         held(context, area, camera, context.mouseButton == 1);
 
         return true;
+    }
+
+    /** Flood-fill all connected blocks of the same block type with clear space above them. */
+    private static void floodFill(BlockPos start, boolean erase)
+    {
+        World world = MinecraftClient.getInstance().world;
+        if (world == null || targetObject == null)
+        {
+            return;
+        }
+
+        net.minecraft.block.Block matchBlock = world.getBlockState(start).getBlock();
+        if (world.getBlockState(start).isAir())
+        {
+            return;
+        }
+
+        java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<>();
+        java.util.HashSet<Long> visited = new java.util.HashSet<>();
+        queue.add(start);
+        visited.add(start.asLong());
+
+        int maxBlocks = 4096;
+        int count = 0;
+
+        while (!queue.isEmpty() && count < maxBlocks)
+        {
+            BlockPos cur = queue.poll();
+            if (!isGround(world, cur) || !isClear(world, cur.up()))
+            {
+                continue;
+            }
+
+            if (erase)
+            {
+                targetObject.erase(cur.getX(), cur.getZ());
+            }
+            else
+            {
+                targetObject.paint(cur.getX(), cur.getY(), cur.getZ());
+            }
+            count++;
+
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                for (int dz = -1; dz <= 1; dz++)
+                {
+                    if (dx == 0 && dz == 0) continue;
+                    for (int dy = -1; dy <= 1; dy++)
+                    {
+                        BlockPos next = cur.add(dx, dy, dz);
+                        long key = next.asLong();
+                        if (visited.contains(key)) continue;
+                        if (world.getBlockState(next).getBlock() == matchBlock && isClear(world, next.up()))
+                        {
+                            visited.add(key);
+                            queue.add(next);
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /**
@@ -204,7 +294,7 @@ public class AreaBrush
      */
     public static void held(UIContext context, Area area, Camera camera, boolean right)
     {
-        if (targetObject == null)
+        if (targetObject == null || bucketMode)
         {
             return;
         }

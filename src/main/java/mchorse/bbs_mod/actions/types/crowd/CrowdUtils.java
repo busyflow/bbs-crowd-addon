@@ -476,7 +476,7 @@ public class CrowdUtils
             crowd = (film == null || crowds == null) ? null : crowds.byTag(crowdForm.crowd.get());
         }
 
-        if (crowd != null && crowd.getFormation() == CrowdFormation.PAINT)
+        if (crowd != null && crowd.getFormation().isPainted())
         {
             Long2IntOpenHashMap cells = crowd.getCells();
 

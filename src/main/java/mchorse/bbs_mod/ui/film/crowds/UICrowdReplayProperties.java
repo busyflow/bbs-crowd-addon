@@ -172,7 +172,7 @@ public class UICrowdReplayProperties extends UIScrollView
 
         Crowd crowd = this.settings.getCrowd();
 
-        if (crowd.getFormation() != CrowdFormation.PAINT)
+        if (!crowd.getFormation().isPainted())
         {
             return;
         }

@@ -116,7 +116,7 @@ public abstract class UIFilmPanelCrowdMixin {
         Long2IntOpenHashMap cells = AreaBrush.getTargetCells();
         if (cells == null) {
             Crowd crowd = CrowdSelection.get();
-            if (crowd != null && crowd.getFormation() == CrowdFormation.PAINT && (crowd.showOutline.get() || AreaBrush.isArmed())) {
+            if (crowd != null && crowd.getFormation().isPainted() && (crowd.showOutline.get() || AreaBrush.isArmed())) {
                 cells = crowd.getCells();
             }
         }
@@ -397,7 +397,7 @@ public abstract class UIFilmPanelCrowdMixin {
 
         Crowds crowds = FilmCrowdAccess.getCrowds(film);
         Crowd crowd = crowds == null ? null : crowds.byTag(cf.crowd.get());
-        if (crowd == null || crowd.getFormation() != CrowdFormation.PAINT) {
+        if (crowd == null || !crowd.getFormation().isPainted()) {
             return;
         }
 

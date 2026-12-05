@@ -101,6 +101,7 @@ public class UICrowdSettings extends UIElement
     /* Paint Brush Controls */
     private final UITrackpad brushSize;
     private final UIButton paint;
+    private final UIButton bucket;
     private final UIButton erase;
     private final UIButton removeSelection;
     private final UIToggle showOutline;
@@ -177,8 +178,9 @@ public class UICrowdSettings extends UIElement
         /* 5. Ground Painting */
         this.brushSize = new UITrackpad((value) -> this.edit((crowd) -> crowd.brushSize.set(value.intValue())));
         this.brushSize.limit(1, 64).integer().tooltip(IKey.constant("Radius of the terrain painting brush in blocks."));
-        this.paint = new UIButton(IKey.constant("Paint"), (b) -> this.toggleBrush(false));
-        this.erase = new UIButton(IKey.constant("Erase"), (b) -> this.toggleBrush(true));
+        this.paint = new UIButton(IKey.constant("Paint"), (b) -> this.toggleBrush(false, false));
+        this.bucket = new UIButton(IKey.constant("Bucket"), (b) -> this.toggleBrush(false, true));
+        this.erase = new UIButton(IKey.constant("Erase"), (b) -> this.toggleBrush(true, false));
         this.removeSelection = new UIButton(IKey.constant("Clear Canvas"), (b) ->
         {
             this.edit(Crowd::clearCells);
@@ -225,7 +227,7 @@ public class UICrowdSettings extends UIElement
 
         this.paintSection = this.section("Painted Ground Canvas",
             this.row("Brush Size", this.brushSize),
-            UI.row(4, this.paint, this.erase),
+            UI.row(4, this.paint, this.bucket, this.erase),
             UI.row(4, this.showOutline, this.removeSelection),
             this.paintInfo
         );
@@ -344,7 +346,7 @@ public class UICrowdSettings extends UIElement
     {
         if (this.crowd != null)
         {
-            boolean painting = this.crowd.getFormation() == CrowdFormation.PAINT;
+            boolean painting = this.crowd.getFormation().isPainted();
 
             if (!painting)
             {
@@ -386,15 +388,48 @@ public class UICrowdSettings extends UIElement
         this.resize();
     }
 
-    private void toggleBrush(boolean erasing)
+    private void toggleBrush(boolean erasing, boolean bucket)
     {
-        if (AreaBrush.getCrowd() == this.crowd && AreaBrush.isErasing() == erasing)
+        if (AreaBrush.getCrowd() == this.crowd && AreaBrush.isErasing() == erasing && AreaBrush.isBucket() == bucket)
         {
             AreaBrush.disarm();
             return;
         }
 
-        AreaBrush.arm(this.crowd, erasing);
+        Crowd activeCrowd = this.crowd;
+        AreaBrush.onFinishStroke = () ->
+        {
+            if (activeCrowd != null)
+            {
+                activeCrowd.preNotify();
+                activeCrowd.postNotify();
+                Film film = mchorse.bbs_crowd.access.FilmCrowdAccess.getEditedFilm();
+                if (film != null)
+                {
+                    ClientNetwork.sendSyncData(film.getId(), activeCrowd);
+                }
+            }
+            if (this.onEdit != null)
+            {
+                this.onEdit.run();
+            }
+        };
+
+        if (bucket)
+        {
+            AreaBrush.armBucket(this.crowd);
+        }
+        else
+        {
+            AreaBrush.arm(this.crowd, erasing);
+        }
+
+        /* Close enclosing crowd overlay panel so clicks go straight to the preview viewport. */
+        mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlayPanel overlay = this.getParent(mchorse.bbs_mod.ui.framework.elements.overlay.UIOverlayPanel.class);
+        if (overlay != null)
+        {
+            overlay.close();
+        }
     }
 
     /* Pickers */

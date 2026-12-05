@@ -16,13 +16,19 @@ public enum CrowdFormation
      * over however many separate patches were painted. Appended last so the saved ordinals of
      * every formation above it stay put.
      */
-    PAINT("Paint");
+    PAINT("Paint"),
+    BUCKET("Bucket");
 
     public final String title;
 
     CrowdFormation(String title)
     {
         this.title = title;
+    }
+
+    public boolean isPainted()
+    {
+        return this == PAINT || this == BUCKET;
     }
 
     public static CrowdFormation get(int index)

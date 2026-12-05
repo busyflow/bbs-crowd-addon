@@ -321,7 +321,7 @@ public class CrowdKeyframeRuntime
 
         Vec3d anchor = crowdAnchor(film, crowd);
         CrowdFormation formation = crowd.getFormation();
-        CrowdPaintArea paint = formation == CrowdFormation.PAINT ? new CrowdPaintArea(crowd.getCells()) : null;
+        CrowdPaintArea paint = formation.isPainted() ? new CrowdPaintArea(crowd.getCells()) : null;
         double spacing = crowd.spacing.get();
         double[] position = new double[3];
         double[] walkOffset = new double[3];

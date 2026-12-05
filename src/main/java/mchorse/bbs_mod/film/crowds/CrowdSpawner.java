@@ -108,7 +108,7 @@ public class CrowdSpawner
         EntityData entityData = null;
         CrowdPaintArea area = null;
 
-        if (formation == CrowdFormation.PAINT)
+        if (formation.isPainted())
         {
             area = new CrowdPaintArea(crowd.getCells());
 
@@ -472,7 +472,7 @@ public class CrowdSpawner
             }
         }
 
-        if (!crowd.skipUnsafe.get() || (formation == CrowdFormation.PAINT && fallback != null))
+        if (!crowd.skipUnsafe.get() || (formation.isPainted() && fallback != null))
         {
             return fallback;
         }
